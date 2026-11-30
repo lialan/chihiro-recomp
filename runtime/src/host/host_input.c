@@ -604,14 +604,18 @@ static int SDLCALL selftest_thread(void *ud)
 }
 
 /* Mouse position in the game picture, 0..1 each way, or -1 off the picture.
- * The renderer letterboxes the 4:3 frame inside the window. */
-static void mouse_in_picture(int mx, int my, double *ux, double *uy)
+ * The renderer letterboxes the 4:3 frame inside the window. *wx: at 16:9,
+ * the x of any point of the wide picture in the same units (beyond 0..1 at
+ * the sides), else -1e9. */
+#define WX_NONE -1e9
+static void mouse_in_picture(int mx, int my, double *ux, double *uy, double *wx)
 {
     SDL_Window *w = s_mwin ? SDL_GetWindowFromID(s_mwin) : NULL;
     int ww = 0, wh = 0;
     double scale, pw, ph, ox, oy;
 
     *ux = *uy = -1.0;
+    *wx = WX_NONE;
     if (!w || mx < 0 || my < 0)
         return;
     /* The presenter gives its renderer a logical size, and SDL then rewrites
@@ -629,7 +633,13 @@ static void mouse_in_picture(int mx, int my, double *ux, double *uy)
              * aim into, so they read as off the screen. */
             double gw = lw * 3 > lh * 4 ? lh * 4.0 / 3.0 : (double)lw;
             double gx = mx - (lw - gw) / 2.0;
-            if (gx < 0 || gx >= gw || my >= lh)
+            if (my >= lh)
+                return;
+            if (gw < lw && mx < lw) {   /* 16:9: the sides too, for the game's own aim beyond (aim_screen) */
+                *wx = gx / gw;
+                *uy = (double)my / lh;
+            }
+            if (gx < 0 || gx >= gw)
                 return;
             *ux = gx / gw;
             *uy = (double)my / lh;
@@ -702,7 +712,7 @@ void host_input_poll(chihiro_input_t *in)
     Uint32 buttons;
     int mx = 0, my = 0, i;
     uint32_t t;
-    double ux, uy;
+    double ux, uy, wx;
     int fire, reload, coin[2];
 
     if (s_nauto < 0) {
@@ -747,7 +757,7 @@ void host_input_poll(chihiro_input_t *in)
     buttons = s_buttons;
     mx = s_mx;
     my = s_my;
-    mouse_in_picture(mx, my, &ux, &uy);
+    mouse_in_picture(mx, my, &ux, &uy, &wx);
 
     fire = (buttons & SDL_BUTTON(SDL_BUTTON_LEFT)) || auto_held("fire", t)
         || bound(k, VC3_KEY_FIRE);
@@ -786,7 +796,7 @@ void host_input_poll(chihiro_input_t *in)
      * VC3_AUTOAIM=@t:x,y;t:x,y;... aims at each x,y from t seconds on (the
      * latest entry whose t has come), to shoot a sequence of targets --
      * a calibration's, say. */
-    if (ux < 0.0 && (auto_held("fire", t) || ch_env("AUTOAIM"))) {
+    if (ux < 0.0 && wx == WX_NONE && (auto_held("fire", t) || ch_env("AUTOAIM"))) {
         const char *aim = ch_env("AUTOAIM");
         ux = 0.5;
         uy = 0.5;
@@ -815,6 +825,24 @@ void host_input_poll(chihiro_input_t *in)
         } else if (aim) {
             sscanf(aim, "%lf,%lf", &ux, &uy);
         }
+        if (vc3_wide_get()) {     /* at 16:9 an x beyond 0..1 aims into the sides */
+            wx = ux;
+            if (ux < 0.0 || ux > 1.0)
+                ux = -1.0;
+        }
+    }
+    /* 16:9: the game's own aim (the profile's vr.aim_screen, HOTD3's
+     * vr_aim.c) takes the point on the wide picture, pixels from the
+     * centre, y up -- the sides included, where the gun's reading cannot
+     * go; the reading there is held just inside the 4:3 edge, so the game
+     * still sees the gun on the screen. Not with a headset's gun. */
+    if (!s_vr_on && vc3_wide_get() && chihiro_profile()->vr.aim_screen) {
+        const int aimed = wx != WX_NONE;
+        if (aimed && ux < 0.0) {
+            ux = wx < 0.5 ? 0.001 : 0.999;
+        }
+        chihiro_profile()->vr.aim_screen(aimed, aimed ? (int)lround((wx - 0.5) * 640.0) : 0,
+                                         aimed ? (int)lround((0.5 - uy) * 480.0) : 0);
     }
 
     in->test = bound(k, VC3_KEY_TEST) || auto_held("test", t)
