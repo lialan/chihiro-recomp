@@ -97,6 +97,9 @@ static const ChihiroProfile k_hotd3 = {
          * alpha-test: the rest get a discard-free shader (5-9% less GPU
          * work in headset A/Bs, the same frame rate) */
         .split_alpha = 1,
+        /* 16:9: life, bullets and RELOAD to the left edge, player 2 and the
+         * credits to the right (by its vr.hud_tiles) */
+        .wide_hud = 1,
     },
     .vr = {
         .app_name = "House of the Dead III VR",

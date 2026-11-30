@@ -3,6 +3,7 @@
 #include "vk_nv2a.h"
 #include "../guest_write_watch.h"
 #include "vk_immersive.h"
+#include "vk_wide.h"
 typedef struct ChVkBackend ChVkBackend;
 typedef struct {
     VkPhysicalDevice physical; VkDevice device; VkQueue queue; uint32_t family;
@@ -132,6 +133,7 @@ typedef struct {
      * surface's wide picture (its height, 16:9) goes to present_rgba at its
      * own size instead of the guest surface. */
     int (*wide_view)(void *);
+    ChVkWideHud wide_hud[CH_VK_WIDE_HUD_MAX]; unsigned wide_hud_count;   /* ChVkWideConfig.hud */
     /* Called on fatal rendering errors. Must stop execution; abort follows if
      * it returns. No fallback or continued guest fence progress is allowed. */
     void (*fatal)(VkResult result, const char *operation);

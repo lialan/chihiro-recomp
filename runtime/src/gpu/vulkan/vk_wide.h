@@ -22,12 +22,19 @@
 #include "vk_fixed.h"
 #include "vk_texture_cache.h"
 typedef struct ChVkWide ChVkWide;
+/* A HUD piece of the guest picture (pixels, y down) and where its 2D goes
+ * in play: -1 the left edge, 1 the right edge, 0 stays in the middle (the
+ * profile's vr.hud_tiles). */
+typedef struct { float x0,y0,x1,y1; int side; } ChVkWideHud;
+#define CH_VK_WIDE_HUD_MAX 10
 typedef struct {
     VkPhysicalDevice physical; VkDevice device; VkQueue queue; uint32_t family;
     VkPipelineCache pipeline_cache;
     uint32_t batch_limit;
     ChVkDecodeTexture decode;
     ChVkTextureCache *textures;   /* wide copies sampled by stretched composites (NULL: lent only) */
+    float program_flat_w;         /* a program batch with 0 < clip w <= this is 2D (0: only w 1), as ChVkImmersiveConfig */
+    ChVkWideHud hud[CH_VK_WIDE_HUD_MAX]; unsigned hud_count;   /* 0: 2D stays with the 4:3 picture */
 } ChVkWideConfig;
 VkResult ch_vk_wide_create(const ChVkWideConfig *,ChVkWide **);
 void ch_vk_wide_destroy(ChVkWide *);

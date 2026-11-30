@@ -145,6 +145,10 @@ typedef struct ChihiroProfile {
          * shader with the test for every draw, as before. HOTD3's eyes,
          * fragment-bound on the Quest: ~5-9% less GPU work. */
         int split_alpha;
+        /* Vulkan 16:9 (vk_wide.c): in play, the HUD's widgets go to the
+         * screen's edges by vr.hud_tiles' sides. 0: kept with the 4:3
+         * picture. */
+        int wide_hud;
     } gpu;
 
     /* The headset (src/android) */

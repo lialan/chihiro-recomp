@@ -11,6 +11,12 @@
 /* A surface with 3D in the last few frames is in play: its full-screen
  * pictures (a sky drawn before the world) span the whole width. */
 #define WIDE_PLAY_FRAMES 3u
+/* The HUD in play (ChVkWideConfig.hud): each frame's 2D boxes, joined into
+ * widgets (overlapping boxes, glyphs of one text row) that the next frame
+ * places whole, as the OpenGL renderer does (gl_backend.c, surf_xform). */
+#define WIDE_HUD_BOXES 512
+#define WIDE_HUD_WIDGETS 128
+typedef struct { float x0,x1,y0,y1; } WideBox;
 struct WideSurface {
     uint32_t va,width,height;     /* the guest surface */
     ChVkTarget *target; unsigned char *pixels; size_t bytes;
@@ -18,6 +24,11 @@ struct WideSurface {
     float xs,xo;                  /* clip x for the guest's picture in the middle */
     uint64_t serial;              /* the copy's contents, for snapshots */
     uint64_t last_3d;             /* the frame 3D was last drawn here */
+    uint64_t composited;          /* 1 + the frame a wide view was last composited onto it (0: never) */
+    uint64_t box_frame;           /* 1 + the frame box[] is of */
+    unsigned nbox,nwidget;
+    WideBox box[WIDE_HUD_BOXES],widget[WIDE_HUD_WIDGETS];
+    signed char side[WIDE_HUD_WIDGETS];
 };
 struct ChVkWide {
     ChVkWideConfig config;
@@ -105,9 +116,50 @@ VkResult ch_vk_wide_clear(ChVkWide *w,const Nv2aSurface *s,const Nv2aRenderState
     moved.clear_rect_h=(x1<<16)|(x0&65535);
     return ch_vk_nv2a_clear_panel_read(f->target,&extent,&moved,flags,argb,zs,f->pixels,f->bytes);
 }
+static int hud_joined(const WideBox *a,const WideBox *b) {
+    float ix=fminf(a->x1,b->x1)-fmaxf(a->x0,b->x0),iy=fminf(a->y1,b->y1)-fmaxf(a->y0,b->y0);
+    if(ix>2.f && iy>2.f) return 1;                                   /* parts of one widget */
+    return fabsf(a->y0-b->y0)<=2.f && fabsf(a->y1-b->y1)<=2.f && ix>-8.f;   /* glyphs of one row */
+}
+/* The side of the screen the HUD piece holding (cx, cy) goes to (pixels of
+ * the 640x480 picture). */
+static int hud_side(const ChVkWide *w,float cx,float cy) {
+    for(unsigned i=0;i<w->config.hud_count;i++) {
+        const ChVkWideHud *t=&w->config.hud[i];
+        if(cx>=t->x0 && cx<t->x1 && cy>=t->y0 && cy<t->y1) return t->side;
+    }
+    return 0;
+}
+/* The last frame's boxes into widgets, each placed by its middle. */
+static void hud_close(const ChVkWide *w,struct WideSurface *f,float kx,float ky) {
+    static unsigned parent[WIDE_HUD_BOXES],root[WIDE_HUD_WIDGETS];
+    unsigned n=f->nbox;
+    for(unsigned i=0;i<n;i++) parent[i]=i;
+    for(unsigned i=0;i<n;i++) for(unsigned j=i+1;j<n;j++) if(hud_joined(&f->box[i],&f->box[j])) {
+        unsigned a=i,b=j; while(parent[a]!=a) a=parent[a]; while(parent[b]!=b) b=parent[b];
+        if(a!=b) parent[b]=a;
+    }
+    f->nwidget=0;
+    for(unsigned i=0;i<n;i++) {
+        unsigned r=i,k; while(parent[r]!=r) r=parent[r];
+        for(k=0;k<f->nwidget && root[k]!=r;k++);
+        if(k==f->nwidget) {
+            if(k==WIDE_HUD_WIDGETS) continue;
+            root[k]=r;f->widget[k]=f->box[i];f->nwidget++;
+        } else {
+            WideBox *u=&f->widget[k];const WideBox *b=&f->box[i];
+            u->x0=fminf(u->x0,b->x0);u->x1=fmaxf(u->x1,b->x1);u->y0=fminf(u->y0,b->y0);u->y1=fmaxf(u->y1,b->y1);
+        }
+    }
+    for(unsigned k=0;k<f->nwidget;k++)
+        f->side[k]=(signed char)hud_side(w,(f->widget[k].x0+f->widget[k].x1)*.5f*kx,(f->widget[k].y0+f->widget[k].y1)*.5f*ky);
+    f->nbox=0;
+}
 /* A perspective draw: fixed-function with a projection that divides by
- * depth, or a vertex program whose first w is not 1. */
-static int perspective(const Nv2aBatch *b) {
+ * depth, or a vertex program whose first w is not 1 and not within the
+ * game's 2D range (program_flat_w: HOTD3's letterbox bars, HUD and text
+ * are pre-transformed at w 1..560.5). */
+static int perspective(const Nv2aBatch *b,float flat_w) {
     if(b->raw->kind==NV2A_RAW_FIXED) {
         const Nv2aFixedState *ff=b->raw->ff;
         if(!ff) return 0;
@@ -115,7 +167,7 @@ static int perspective(const Nv2aBatch *b) {
         float s=fabsf(m[12])+fabsf(m[13])+fabsf(m[14]);
         return isfinite(s) && s>1e-4f*(fabsf(m[15])+1e-6f);
     }
-    return b->raw->w0!=1.0f && b->raw->w0==b->raw->w0;
+    return b->raw->w0!=1.0f && b->raw->w0==b->raw->w0 && !(b->raw->w0>0.0f && b->raw->w0<=flat_w);
 }
 static struct WideSurface *wide_source(ChVkWide *w,const Nv2aTexture *tx) {
     if(!tx || tx->cube || (tx->color!=0x12 && tx->color!=0x1e)) return NULL;
@@ -152,21 +204,52 @@ VkResult ch_vk_wide_draw(ChVkWide *w,const Nv2aSurface *s,const Nv2aBatch *b,con
     if(!fixed) {w->skipped++;return VK_SUCCESS;}
     struct WideSurface *f=find(w,s); if(!f) {w->skipped++;return VK_SUCCESS;}
     VkResult r=target(w,f,s); if(r!=VK_SUCCESS) return r;
-    int is3d=perspective(b),stretch=0;
+    int is3d=perspective(b,w->config.program_flat_w),stretch=0;
     Nv2aRawExtent e;
     if(is3d) f->last_3d=w->frames;
     else {
-        if(b->raw->extent && b->raw->extent(b->raw,&e) && e.x1-e.x0>=.9f*s->width) {
+        if(b->raw->extent && b->raw->extent(b->raw,&e) && isfinite(e.x1-e.x0) && e.x1-e.x0>=.9f*s->width) {
             const Nv2aTexture *tx=b->texture?b->texture:b->stage[0];
             int full=e.y1-e.y0>=.9f*s->height;
             int in_play=f->last_3d && w->frames-f->last_3d<WIDE_PLAY_FRAMES;
             if(!tx || (e.u1-e.u0<1e-3f && e.v1-e.v0<1e-3f)) stretch=1;   /* a flat colour: a fade, a letterbox bar */
-            else if(full && wide_source(w,tx)) stretch=1;                 /* a composite of a view */
+            else if(tx->width<WIDE_PICTURE_MIN_W) stretch=1;  /* a small texture spread across: HOTD3's letterbox bars (8x8) */
+            else if(full && wide_source(w,tx)) {stretch=1;f->composited=w->frames+1;}   /* a composite of a view */
             else if(full && in_play) stretch=1;              /* a sky, a flash: in play, the whole width */
             /* else a 4:3 picture (menu, movie) or a textured band: in the middle */
         }
     }
     if(stretch) w->stretched++; else w->squeezed++;
+    /* In play (3D drawn here, or a view composited onto it, a few frames
+     * ago), the rest of the 2D -- the HUD -- goes by the piece its middle is
+     * in: to the screen's left or right edge, or stays in the middle. Menus,
+     * movies and the attract's text stay with the 4:3 picture. */
+    int side=0;
+    if(!is3d && !stretch && w->config.hud_count &&
+       ((f->last_3d && w->frames-f->last_3d<WIDE_PLAY_FRAMES) ||
+        (f->composited && w->frames+1-f->composited<WIDE_PLAY_FRAMES))) {
+        Nv2aRawExtent h;
+        if(b->raw->extent && b->raw->extent(b->raw,&h) && isfinite(h.x0+h.x1+h.y0+h.y1)) {
+            const float kx=640.f/(float)s->width,ky=480.f/(float)s->height;
+            /* a new frame: the last one drawn makes the widgets (a few flips
+             * apart still counts), an older one is forgotten */
+            if(f->box_frame!=w->frames+1) {
+                if(f->box_frame && w->frames+1-f->box_frame<=4) hud_close(w,f,kx,ky);
+                else f->nbox=f->nwidget=0;
+                f->box_frame=w->frames+1;
+            }
+            const WideBox bx={h.x0,h.x1,h.y0,h.y1};
+            if(f->nbox<WIDE_HUD_BOXES) f->box[f->nbox++]=bx;
+            /* the widget it was part of last frame, else its own piece */
+            const float cx=(h.x0+h.x1)*.5f,cy=(h.y0+h.y1)*.5f;
+            unsigned k;
+            for(k=0;k<f->nwidget;k++) {
+                const WideBox *u=&f->widget[k];
+                if(cx>=u->x0-1.f && cx<=u->x1+1.f && cy>=u->y0-1.f && cy<=u->y1+1.f) break;
+            }
+            side=k<f->nwidget?f->side[k]:hud_side(w,cx*kx,cy*ky);
+        }
+    }
     /* CHIHIRO_VULKAN_WIDE_LOG=2: one frame's 2D, every 60; =3: 2D across
      * nearly the whole width, any frame (200 lines) */
     static unsigned wide_lines;
@@ -181,7 +264,7 @@ VkResult ch_vk_wide_draw(ChVkWide *w,const Nv2aSurface *s,const Nv2aBatch *b,con
     }
     Nv2aBatch copy=*b;copy.zpass_out=NULL;
     ChVkImmDraw imm={.mode=3,.scale=f->xs};
-    imm.gp[0]=f->xo;
+    imm.gp[0]=f->xo+(float)side*(1.f-f->xs);   /* the 4:3 picture's edge at the wide one's */
     if(stretch) {
         /* Edge to edge: its own left and right at the wide picture's (Silent
          * Scope's pause dimmer spans 3.2..636.8 of 640: stretched as is, it

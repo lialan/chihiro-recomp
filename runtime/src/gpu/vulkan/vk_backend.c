@@ -1146,7 +1146,9 @@ static void flip(void) {
         if(on && !active->wide) {
             ChVkWideConfig wc={.physical=active->host.physical,.device=active->host.device,.queue=active->host.queue,
                 .family=active->host.family,.pipeline_cache=active->pipeline_cache,.batch_limit=active->host.batch_draw_limit,
-                .decode=decode_cpu_texture,.textures=active->textures};
+                .decode=decode_cpu_texture,.textures=active->textures,
+                .program_flat_w=active->host.immersive_program_flat_w,.hud_count=active->host.wide_hud_count};
+            memcpy(wc.hud,active->host.wide_hud,sizeof wc.hud);
             VkResult r=ch_vk_wide_create(&wc,&active->wide);
             if(r!=VK_SUCCESS) fatal(r,"wide view creation");
             fprintf(stderr,"[Vulkan] 16:9 view: on\n");
@@ -1349,6 +1351,8 @@ VkResult ch_vk_backend_attach(ChVkBackend *b) {
      * Keep legacy metadata for observer/routing configurations. */
     callbacks.raw_no_extent=b->host.raw_fixed && !b->host.observe_raw && !b->host.render_draw && !b->host.immersive_view &&
         !b->host.wide_view;   /* 16:9 tells full-screen 2D (stretched) from the rest by its extent */
+    /* ... including the title's 2D at a w other than 1 (HOTD3's letterbox bars) */
+    callbacks.raw_extent_flat_w=b->host.wide_view?b->host.immersive_program_flat_w:0.0f;
     callbacks.flush=(b->host.resident_color || b->host.resident_depth)?locked_flush:NULL;
     active=b; nv2a_backend_register(&callbacks); return VK_SUCCESS;
 }
