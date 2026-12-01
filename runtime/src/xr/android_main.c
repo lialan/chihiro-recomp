@@ -1,12 +1,15 @@
 /*
  * Start Virtua Cop 3 on Meta Quest: SDL's Java side calls SDL_main.
  *
- * The game's files are not in the APK: the player copies their vc3.xbe and
- * media/ to the headset (quest/install.sh), and they are looked for in
+ * The game's files are not in the APK. They are looked for in
  *
- *   /sdcard/Android/data/<package>/files/   (the app's own folder)
- *   /sdcard/VirtuaCop3/                     (needs all-files access, which
- *                                            the app asks for)
+ *   /sdcard/Android/data/<package>/files/   (the app's own folder: where the
+ *                                            activity imports the player's
+ *                                            SquashFS image on a first start,
+ *                                            quest/common/java, before this runs)
+ *   /sdcard/VirtuaCop3/                     (a folder copied by hand,
+ *                                            quest/install.sh; needs all-files
+ *                                            access, which the app asks for)
  *
  * Saves and the settings file live in the app's private storage. Everything
  * the game prints goes to logcat (tag "vc3") and to vc3.log beside the game.

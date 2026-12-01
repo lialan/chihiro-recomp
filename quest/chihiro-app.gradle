@@ -6,6 +6,18 @@
 // win over the module's.
 apply plugin: 'com.android.application'
 
+// games/<id>/game.conf (plain KEY=value lines; "quoted" values, # comments):
+// what the shared activity (common/java) needs to find or import the game.
+def gameConf = [:]
+def confFile = new File(rootDir, "../games/${project.name}/game.conf")
+if (confFile.exists()) {
+    confFile.eachLine { line ->
+        def m = line =~ /^([A-Z0-9_]+)=(?:"([^"]*)"|(\S*))/
+        if (m.find()) gameConf[m.group(1)] = m.group(2) != null ? m.group(2) : m.group(3)
+    }
+}
+def confString = { key -> '"' + (gameConf[key] ?: "").replace('\\', '\\\\').replace('"', '\\"') + '"' }
+
 android {
     namespace(providers.gradleProperty("appNamespace").getOrElse(project.ext.appNamespace))
     compileSdkVersion 35
@@ -16,10 +28,16 @@ android {
                                 requireGles: project.findProperty("requireGles") ?: "true"]
         minSdkVersion 29
         targetSdkVersion 32
-        versionCode((project.findProperty("appVersionCode") ?: "1") as int)
-        versionName(project.findProperty("appVersionName") ?: "0.1.0")
+        // quest/build.sh QUEST_VERSION=x.y.z passes both (code: x*10000+y*100+z)
+        versionCode((project.findProperty("appVersionCode") ?: "101") as int)
+        versionName(project.findProperty("appVersionName") ?: "0.1.1")
         ndk { abiFilters 'arm64-v8a' }
+        ["APP", "XBE", "XBE_SHA256", "DATA_DIR", "HEADSET_DIR", "SOURCE_FILE", "SOURCE_SHA256"].each {
+            buildConfigField "String", "GAME_" + it, confString(it)
+        }
     }
+
+    buildFeatures { buildConfig true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -31,6 +49,7 @@ android {
     sourceSets.main {
         jni.srcDirs = []
         jniLibs.srcDirs = [project.findProperty('nativeLibsDir') ?: 'src/main/libs']
+        java.srcDirs += ['../common/java']     // org.chihirorecomp: every game's
     }
 
     packaging {

@@ -42,6 +42,20 @@ if(ANDROID)
     set(OPENXR_LIB "" CACHE FILEPATH "libopenxr_loader.so for arm64-v8a")
     find_package(SDL2 REQUIRED)
     list(APPEND rt_sources src/xr/quest_host.c src/xr/quest_overlay.c src/xr/quest_menu.c src/xr/host_stats.c)
+    # The first-launch import of the player's SquashFS image (android_import.c):
+    # the portable reader and zstd's decoder, built from the upstream release
+    # quest/build.sh unpacks into $DEPS (CHIHIRO_ZSTD_SRC: its root).
+    set(CHIHIRO_ZSTD_SRC "" CACHE PATH "zstd source release (lib/common, lib/decompress)")
+    if(NOT EXISTS "${CHIHIRO_ZSTD_SRC}/lib/decompress/zstd_decompress.c")
+        message(FATAL_ERROR "CHIHIRO_ZSTD_SRC=${CHIHIRO_ZSTD_SRC}: no zstd sources (quest/build.sh fetches them)")
+    endif()
+    file(GLOB zstd_sources "${CHIHIRO_ZSTD_SRC}/lib/common/*.c" "${CHIHIRO_ZSTD_SRC}/lib/decompress/*.c")
+    add_library(chihiro_zstd STATIC ${zstd_sources})
+    target_include_directories(chihiro_zstd PUBLIC "${CHIHIRO_ZSTD_SRC}/lib")
+    target_compile_definitions(chihiro_zstd PRIVATE ZSTD_DISABLE_ASM=1)
+    list(APPEND rt_sources src/host/squashfs_import.c src/host/squashfs_unpack.c)
+    set_source_files_properties(src/host/squashfs_unpack.c PROPERTIES
+        COMPILE_DEFINITIONS SQUASHFS_UNPACK_NO_MAIN=1)
 elseif(CHIHIRO_XR_DESKTOP)
     if(NOT CHIHIRO_RENDERER STREQUAL "vulkan")
         message(FATAL_ERROR "CHIHIRO_XR_DESKTOP needs CHIHIRO_RENDERER=vulkan")
@@ -92,6 +106,7 @@ if(ANDROID)
     endif()
     target_include_directories(chihiro_rt PUBLIC ${OPENXR_DIR})
     target_link_libraries(chihiro_rt PUBLIC SDL2::SDL2 ${OPENXR_LIB} android log m)
+    target_link_libraries(chihiro_rt PRIVATE chihiro_zstd)
 elseif(CHIHIRO_XR_DESKTOP)
     target_compile_definitions(chihiro_rt PUBLIC CHIHIRO_XR_DESKTOP=1)
     target_include_directories(chihiro_rt PUBLIC ${OPENXR_DIR})
@@ -125,7 +140,8 @@ endif()
 function(chihiro_runtime target generated_dir)
     if(ANDROID)
         target_sources(${target} PRIVATE ${CHIHIRO_RT_DIR}/host/main.c
-                                         ${CHIHIRO_RT_DIR}/xr/android_main.c)
+                                         ${CHIHIRO_RT_DIR}/xr/android_main.c
+                                         ${CHIHIRO_RT_DIR}/xr/android_import.c)
         # main.c's main, run by SDL_main (android_main.c)
         set_source_files_properties(${CHIHIRO_RT_DIR}/host/main.c TARGET_DIRECTORY ${target}
             PROPERTIES COMPILE_DEFINITIONS main=chihiro_main)

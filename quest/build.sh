@@ -9,8 +9,10 @@
 # The game's names come from games/<id>/game.conf, its app module is
 # quest/<id>. A game.conf BUNDLE (ids) builds those games too and packs each
 # as lib<id>.so beside this one's libmain.so: one app for a disc's images
-# (Silent Scope Complete). The APK holds no game files: copy the game's XBE and media/ to
-# the headset (quest/install.sh). Needs the lifted game in games/<id>/generated
+# (Silent Scope Complete). The APK holds no game files: on a first start it
+# imports the player's SOURCE_FILE (game.conf) from the headset's Download
+# folder, or the game's XBE and data folder are copied to the headset
+# (quest/install.sh). Needs the lifted game in games/<id>/generated
 # (scripts/lift.sh <id>), the Android SDK with NDK 27, a JDK 17+, and SDL2 and
 # the OpenXR loader for arm64 Android in $DEPS (default ../deps beside the
 # repository; the lindbergh-recomp-ports checkout's quest/deps.sh makes the
@@ -127,6 +129,24 @@ R=${CHIHIRO_RENDERER:-${RENDERER:-opengl}}
 PIPELINE_ARGS+=("-DCHIHIRO_RENDERER=$R")
 echo "renderer: $R"
 
+# zstd's decoder for the first-launch import of the player's SquashFS image
+# (runtime/src/xr/android_import.c): the upstream release, fetched once into
+# $DEPS and checked against its published SHA-256 (ZSTD_SRC: another copy).
+ZSTD_VER=1.5.7
+ZSTD_SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+ZSTD_SRC=${ZSTD_SRC:-$DEPS/zstd-$ZSTD_VER}
+if [ ! -f "$ZSTD_SRC/lib/decompress/zstd_decompress.c" ]; then
+    T=$(mktemp -d)
+    echo "fetching zstd $ZSTD_VER"
+    curl -fsSL -o "$T/zstd.tar.gz" "https://github.com/facebook/zstd/releases/download/v$ZSTD_VER/zstd-$ZSTD_VER.tar.gz"
+    [ "$(shasum -a 256 "$T/zstd.tar.gz" | cut -d' ' -f1)" = "$ZSTD_SHA256" ] \
+        || { echo "zstd-$ZSTD_VER.tar.gz: wrong SHA-256"; rm -rf "$T"; exit 1; }
+    mkdir -p "$ZSTD_SRC"
+    tar -xzf "$T/zstd.tar.gz" -C "$ZSTD_SRC" --strip-components 1
+    rm -rf "$T"
+fi
+PIPELINE_ARGS+=("-DCHIHIRO_ZSTD_SRC=$ZSTD_SRC")
+
 # one game per build tree (its libmain.so); vc3's is build-quest
 if [ "$GAME" = vc3 ]; then B=$ROOT/build-quest; else B=$ROOT/build-quest-$GAME; fi
 cmake -S "$ROOT" -B "$B" -G Ninja \
@@ -157,7 +177,14 @@ cp -R "$SDL_SRC/android-project/app/src/main/java/org/libsdl" "$M/src/main/java/
 echo "sdk.dir=$SDK" > "$Q/local.properties"
 
 cd "$Q"
-./gradlew -q ":$GAME:assembleRelease" -PappId="$PKG" -PappNamespace="$NAMESPACE"
+# QUEST_VERSION (default chihiro-app.gradle's) names the release; its code
+# is major*10000 + minor*100 + patch (0.1.1: 101).
+VERSION_ARGS=()
+if [ -n "${QUEST_VERSION:-}" ]; then
+    IFS=. read -r V1 V2 V3 <<< "$QUEST_VERSION"
+    VERSION_ARGS=("-PappVersionName=$QUEST_VERSION" "-PappVersionCode=$((V1 * 10000 + V2 * 100 + ${V3:-0}))")
+fi
+./gradlew -q ":$GAME:assembleRelease" -PappId="$PKG" -PappNamespace="$NAMESPACE" ${VERSION_ARGS[@]+"${VERSION_ARGS[@]}"}
 OUT=${APK_OUT:-$Q/$APK.apk}      # APK_OUT: another name, leaving the installed one
 cp "$GAME/build/outputs/apk/release/$GAME-release.apk" "$OUT"
 echo "built $OUT"

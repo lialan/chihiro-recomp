@@ -9,7 +9,7 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
 
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- the game's files live in /sdcard/VirtuaCop3 (quest/install.sh) -->
+    <!-- the game is imported from /sdcard/Download or read from /sdcard/VirtuaCop3 -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
@@ -53,7 +53,7 @@
             </intent-filter>
         </activity>
         <!-- leaving the test menu restarts the game (main.c's vc3_relaunch) -->
-        <activity android:name="org.vc3recomp.Restart"
+        <activity android:name="org.chihirorecomp.Restart"
                   android:process=":restart"
                   android:theme="@android:style/Theme.NoDisplay"
                   android:excludeFromRecents="true"

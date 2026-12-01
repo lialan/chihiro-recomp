@@ -21,4 +21,8 @@ typedef struct {
 /* 1 when every directory and regular file was written. On 0, err holds why. */
 int squashfs_extract(const SquashfsHost *host, char *err, size_t err_size);
 
+/* POSIX (squashfs_unpack.c): the image at path unpacked into folder, which
+ * must not exist yet. 1 on success; on 0, err holds why. */
+int squashfs_unpack_file(const char *image, const char *folder, char *err, size_t err_size);
+
 #endif
