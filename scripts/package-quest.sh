@@ -23,11 +23,22 @@ BUILD="$ROOT/build-quest-release"
 OUT="$BUILD/$NAME"
 mkdir -p "$BUILD"
 
+# The game's release key (~/.android/<id>-release.keystore, its password in
+# <id>-release.password, alias <id>) unless CHIHIRO_KEYSTORE names another:
+# every release of an app must carry the same key for updates to install.
+KS="$HOME/.android/$ID-release.keystore"
+if [ -z "${CHIHIRO_KEYSTORE:-${VC3_KEYSTORE:-}}" ] && [ -f "$KS" ]; then
+    export CHIHIRO_KEYSTORE="$KS" CHIHIRO_KEY_ALIAS="$ID"
+    CHIHIRO_KEYSTORE_PASSWORD="$(cat "$HOME/.android/$ID-release.password")"
+    export CHIHIRO_KEYSTORE_PASSWORD
+fi
+
 QUEST_VERSION="$VER" APK_OUT="$BUILD/$APK.apk" "$ROOT/quest/build.sh" "$ID"
 BT="$(ls -d "${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}"/build-tools/* | tail -1)"
 GOT="$("$BT/aapt" dump badging "$BUILD/$APK.apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
 [ "$GOT" = "$VER" ] || { echo "$APK.apk is version $GOT, not $VER" >&2; exit 1; }
 [ -n "${CHIHIRO_KEYSTORE:-${VC3_KEYSTORE:-}}" ] || echo "note: signed with the debug key (no CHIHIRO_KEYSTORE)"
+"$BT/apksigner" verify --print-certs "$BUILD/$APK.apk" | grep -E 'Signer #1 certificate (DN|SHA-256)'
 
 rm -rf "$OUT" && mkdir -p "$OUT/licenses"
 mv "$BUILD/$APK.apk" "$OUT/"
