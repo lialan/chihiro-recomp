@@ -44,5 +44,5 @@ Files
   Log (last run):   ~/Library/Logs/hotd3/hotd3.log
 To import again, delete the "game" folder and reopen the app.
 
-Source: https://github.com/lialan/vc3-recomp  (games/hotd3)
+Source: https://github.com/lialan/chihiro-recomp  (games/hotd3)
 Third-party licences are in licenses/.

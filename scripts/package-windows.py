@@ -81,7 +81,7 @@ def rev(path):
 exe_sha = sha256(out / f"{args.name}.exe")
 (out / "manifest.json").write_text(json.dumps({
     "title": args.title, "version": args.version,
-    "revisions": {"vc3-recomp": rev(args.root), "xboxrecomp": rev(tk)},
+    "revisions": {"chihiro-recomp": rev(args.root), "xboxrecomp": rev(tk)},
     "needs": {"file": args.source_file, "sha256": args.source_sha256,
               "xbe": args.xbe, "xbe_sha256": args.xbe_sha256},
     "data_dir": f"%LOCALAPPDATA%\\{args.prefix}",

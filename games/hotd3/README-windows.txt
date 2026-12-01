@@ -48,6 +48,6 @@ Files
 To import again, delete the "game" folder, or drag the .squashfs onto
 HOTD3Recomp.exe.
 
-Source: https://github.com/lialan/vc3-recomp  (games/hotd3)
+Source: https://github.com/lialan/chihiro-recomp  (games/hotd3)
 Third-party licences (SDL2, zstd, zlib, winpthreads, xboxrecomp, the 3D
 gun models) are in licenses/.

@@ -88,6 +88,9 @@ static const ChihiroProfile k_vc3 = {
         .screen_w = 640.0f, .screen_h = 480.0f,
     },
     .gpu = {
+        /* 16:9: score, magazine, weapon and lives to the left edge, player
+         * 2's to the right (by its vr.hud_tiles) */
+        .wide_hud = 1,
         /* the desktop starts at 16:9 (the Display menu still offers 4:3) */
         .default_wide = 1,
         .hud_place = vc3_hud_place,
