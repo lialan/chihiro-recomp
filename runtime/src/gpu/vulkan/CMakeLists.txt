@@ -214,6 +214,12 @@ if(CHIHIRO_VULKAN_SPIRV_OPT_DIR)
 endif()
 target_compile_features(chihiro_vulkan PUBLIC c_std_11)
 target_compile_options(chihiro_vulkan PRIVATE -Wall -Wextra -Werror)
+if(MINGW)
+    # GCC warns about more than the clang builds do; warnings stay warnings there.
+    target_compile_options(chihiro_vulkan PRIVATE -Wno-error)
+    target_compile_options(chihiro_vulkan PRIVATE
+        "$<$<COMPILE_LANGUAGE:C>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/../../host/win_posix.h>")
+endif()
 target_include_directories(chihiro_vulkan PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CHIHIRO_VULKAN_INCLUDE_DIR}"
     "${XBOXRECOMP_DIR}/src/kernel" PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

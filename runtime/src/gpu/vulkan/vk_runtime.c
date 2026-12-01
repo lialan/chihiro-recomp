@@ -14,6 +14,7 @@
 #include "chihiro/chihiro_profile.h"
 #include "host/vr_view.h"
 #include "xbox_memory_layout.h"
+#include "platform/memory_observer.h"
 #include <stdio.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -44,12 +45,10 @@ static struct {
     uint64_t frames;
 } runtime;
 static _Atomic(ChGuestWriteWatch *) fault_watch;
-#if !defined(_WIN32)
 static W32MemoryObserver write_observer;
 static void write_begin(void *context,void *p,size_t n) {ch_guest_write_watch_begin(context,p,n);}
 static void write_end(void *context,void *p,size_t n) {ch_guest_write_watch_end(context,p,n);}
 static void write_invalidate(void *context,void *p,size_t n) {ch_guest_write_watch_invalidate(context,p,n);}
-#endif
 int ch_vk_runtime_write_fault(uintptr_t address,void *context)
 {
     ChGuestWriteWatch *watch=atomic_load_explicit(&fault_watch,memory_order_acquire);
@@ -117,7 +116,6 @@ static void save_pipeline_cache(void)
  * created EXTERNALLY_SYNCHRONIZED), so reading it here while pipelines are
  * created elsewhere is allowed, and the file is written to a temporary name
  * and renamed, so a save at exit racing one here leaves a whole file. */
-#if !defined(_WIN32)
 #include <pthread.h>
 static struct {
     pthread_mutex_t lock;pthread_cond_t wake;pthread_t thread;
@@ -160,7 +158,6 @@ static void saver_stop(void)
     pthread_mutex_unlock(&saver.lock);
     if(started) pthread_join(saver.thread,NULL);
 }
-#endif
 
 static void frame_completed(const Nv2aSurface *surface)
 {
@@ -183,14 +180,7 @@ static void frame_completed(const Nv2aSurface *surface)
      * again, mid-play. Every ~10 s, when the cache has grown, it is saved
      * (by the saver thread above, not this one). */
     if(runtime.pipeline_cache && runtime.cache_path && runtime.frames%600==0) {
-#if !defined(_WIN32)
         saver_request();
-#else
-        static size_t saved;size_t size=0;
-        if(vkGetPipelineCacheData(runtime.cache_device,runtime.pipeline_cache,&size,NULL)==VK_SUCCESS && size>saved) {
-            save_pipeline_cache();saved=size;
-        }
-#endif
     }
     if(runtime.frames==1 || runtime.frames%60==0)
         fprintf(stderr,"[Vulkan] completed frame %llu: %ux%u, guest=%08X\n",
@@ -613,14 +603,11 @@ static VkResult attach(ChVkBackendConfig config)
     config.guest_bytes=(size_t)0x80000000u+g_xbox_total_ram;
     config.decode=nv2a_backend_decode_texture;
     const char *tracking=ch_env("VULKAN_WRITE_WATCH");
-#if !defined(_WIN32)
     /* Use exact dirty tracking in ordinary builds as well as benchmarks.
      * The legacy diagnostic watch owns the same fault path; keep it explicit. */
     if(!tracking && !getenv("RECOMP_WATCH")) tracking="1";
-#endif
     if(tracking && strcmp(tracking,"0")) {
         if(strcmp(tracking,"1") || getenv("RECOMP_WATCH")) return VK_ERROR_INITIALIZATION_FAILED;
-#if !defined(_WIN32)
         void *bases[2];size_t sizes[2];ChGuestWriteView views[2];
         size_t count=xbox_GetContiguousViews(bases,sizes,2);
         if(!count) return VK_ERROR_FEATURE_NOT_PRESENT;
@@ -633,9 +620,6 @@ static VkResult attach(ChVkBackendConfig config)
         w32_set_memory_observer(&write_observer);
         config.guest_write_watch=runtime.write_watch;
         fprintf(stderr,"[Vulkan] exact write tracking: %zu contiguous backing view(s), unsupported pages compare exactly\n",count);
-#else
-        return VK_ERROR_FEATURE_NOT_PRESENT;
-#endif
     }
     const char *resident=ch_env("VULKAN_RESIDENT_COLOR");
     config.resident_color=!resident || strcmp(resident,"0");
@@ -789,12 +773,10 @@ static VkResult attach(ChVkBackendConfig config)
             if(cache_result!=VK_SUCCESS) return cache_result;
         }
         config.pipeline_cache=runtime.pipeline_cache;
-#if !defined(_WIN32)
         /* What is on disk already counts as saved: a session that adds no
          * pipeline writes nothing (it rewrote the whole 78 MB at its first
          * check, and at each check after where the driver's size moved). */
         if(loaded) {size_t size=0;if(vkGetPipelineCacheData(config.device,runtime.pipeline_cache,&size,NULL)==VK_SUCCESS) saver.saved=size;}
-#endif
         fprintf(stderr,"[Vulkan pipeline cache] packaged_bytes=%zu loaded_bytes=%zu path=%s\n",packaged,loaded,
             runtime.cache_path?runtime.cache_path:"(memory only)");
         /* Pipeline recipes beside the cache: what earlier runs built,
@@ -961,16 +943,12 @@ void ch_vk_runtime_stop(void)
     imm_test_stop();
     ch_vk_interp_destroy(interp.p);interp.p=NULL;
     free(interp.prev);free(interp.mid);
-#if !defined(_WIN32)
     saver_stop();
-#endif
     save_pipeline_cache();
     if(runtime.pipeline_cache) vkDestroyPipelineCache(runtime.cache_device,runtime.pipeline_cache,NULL);
     free(runtime.cache_path);free(runtime.recipes_path);free(runtime.specialized_path);
     if(runtime.write_watch) {
-#if !defined(_WIN32)
         w32_set_memory_observer(NULL);
-#endif
         atomic_store_explicit(&fault_watch,NULL,memory_order_release);
         if(!ch_guest_write_watch_destroy(runtime.write_watch)) fatal(VK_ERROR_UNKNOWN,"write tracker still has active leases at shutdown");
     }

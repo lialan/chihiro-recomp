@@ -100,6 +100,8 @@ static const ChihiroProfile k_hotd3 = {
         /* 16:9: life, bullets and RELOAD to the left edge, player 2 and the
          * credits to the right (by its vr.hud_tiles) */
         .wide_hud = 1,
+        /* the desktop starts at 16:9 (the Display menu still offers 4:3) */
+        .default_wide = 1,
     },
     .vr = {
         .app_name = "House of the Dead III VR",

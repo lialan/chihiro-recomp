@@ -149,6 +149,9 @@ typedef struct ChihiroProfile {
          * screen's edges by vr.hud_tiles' sides. 0: kept with the 4:3
          * picture. */
         int wide_hud;
+        /* 1: the desktop's aspect is 16:9 until the player picks one (the
+         * "aspect=" setting or <PREFIX>_ASPECT win). 0: 4:3. */
+        int default_wide;
     } gpu;
 
     /* The headset (src/android) */

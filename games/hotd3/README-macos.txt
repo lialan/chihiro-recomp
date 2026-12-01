@@ -1,0 +1,47 @@
+The House of the Dead III (Sega Chihiro) - native macOS port
+=============================================================
+
+A static recompilation: the arcade game's code translated to native Apple
+Silicon code, with Vulkan graphics (MoltenVK). No emulator.
+
+THE GAME ITSELF IS NOT INCLUDED. You need one file of your own:
+
+    House Of the Dead 3.squashfs     (331,288,576 bytes)
+    SHA-256 5b24985d649b4ccf9e486d8de12bf4b6508fe88740c64c9bf472bed0667308c3
+
+Requirements: a Mac with Apple Silicon (M1 or later), macOS 13 or later.
+
+Install and play
+----------------
+1. Move HOTD3Recomp.app to Applications (or anywhere).
+2. Open it. The app is not notarized, so the first time macOS refuses:
+   open System Settings > Privacy & Security, scroll down and click
+   "Open Anyway" next to HOTD3Recomp, then open it again.
+   (Or in Terminal: xattr -dr com.apple.quarantine /Applications/HOTD3Recomp.app)
+3. It asks for "House Of the Dead 3.squashfs": choose the file. It is
+   checked and unpacked once (a few seconds) into
+   ~/Library/Application Support/hotd3/game; you can delete or move the
+   .squashfs afterwards. Later launches go straight to the game.
+
+Controls
+--------
+  Mouse            aim
+  Left button      fire
+  Right button     reload
+  5 / 6            insert coin (player 1 / 2)
+  1 / 2            start (player 1 / 2)
+  F2 / F1          test / service
+  F11 / Alt+Enter  fullscreen
+The menus (Display, Controls) set the aspect ratio (16:9 by default, 4:3
+available), internal resolution, frame rate and key bindings; choices are
+saved in ~/Library/Application Support/HOTD3/settings.
+
+Files
+-----
+  Game (imported):  ~/Library/Application Support/hotd3/game
+  Saves:            ~/Library/Application Support/hotd3-recomp
+  Log (last run):   ~/Library/Logs/hotd3/hotd3.log
+To import again, delete the "game" folder and reopen the app.
+
+Source: https://github.com/lialan/vc3-recomp  (games/hotd3)
+Third-party licences are in licenses/.

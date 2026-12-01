@@ -15,10 +15,14 @@ int  vc3_fps_get(void);
 void vc3_fps_set(int fps);    /* and save it to the settings file */
 void vc3_fps_toggle(void);    /* 60 <-> 120 (F10, the menu's key) */
 
-/* Internal resolution: the game's surfaces drawn at 1..VC3_SCALE_MAX times
- * their size; the window shows the result, guest memory gets 1x. */
-int  vc3_scale_get(void);
-void vc3_scale_set(int scale);
+/* Internal resolution: the game's surfaces drawn at 1, 1.5, 2, 3 or 4
+ * (VC3_SCALE_MAX) times their size; the window shows the result, guest
+ * memory gets 1x. Kept in tenths (10, 15, 20, 30, 40); "scale=1.5". */
+int   vc3_scale10_get(void);
+void  vc3_scale10_set(int scale10);  /* and save it to the settings file */
+float vc3_scale_getf(void);          /* 1.0 .. 4.0, for the renderers */
+int   vc3_scale_get(void);           /* rounded: 1.5x counts as 2 */
+void  vc3_scale_set(int scale);      /* whole steps (the Quest's menu) */
 
 /* 16:9: the 640x480 surfaces drawn a third wider, the 3D view extended to
  * the sides (hor+), the HUD at the screen edges, movies and menus kept 4:3. */

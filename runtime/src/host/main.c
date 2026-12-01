@@ -10,15 +10,21 @@
  * backup RAM) go to $VC3_SAVE_DIR, default ~/Library/Application Support/vc3-recomp.
  */
 
-#if defined(_WIN32)
-#error "vc3-recomp's host entry is POSIX-only; use the xboxrecomp template on Windows"
-#endif
+/* Windows (MinGW-w64): the same host on the toolkit's Win32 kernel with its
+ * SDL2 window (XBOXRECOMP_SDL_HOST); faults come through a vectored
+ * exception handler and win_import.c finds or imports the game. */
 
 #if !defined(__APPLE__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE     /* glibc: dladdr, Dl_info, REG_* in ucontext */
 #endif
 #include "thread_acct.h"
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <process.h>
+#else
 #include <dlfcn.h>
+#endif
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>   /* _NSGetExecutablePath */
 #include <mach/mach.h>      /* the crash report's page protections */
@@ -26,14 +32,19 @@
 #endif
 #include <ctype.h>
 #include <limits.h>
+#if !defined(_WIN32)
 #include <sys/ucontext.h>
 #include <signal.h>
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(_WIN32)
+#include "win_import.h"
+#endif
 
 #include <xbox/xboxrecomp.h>
 #include "recomp_types.h"
@@ -90,6 +101,41 @@ static void dump_guest(uintptr_t fault)
     fprintf(stderr, "\n");
 }
 
+#if defined(_WIN32)
+/* Win32: a vectored handler sees every access violation first: the Vulkan
+ * write watch's pages, then the toolkit's trapped
+ * registers (APU, OHCI; AC'97 has a VEH of its own). Anything else is
+ * reported and left to the next handler, which ends the process. */
+static LONG CALLBACK fault_veh(PEXCEPTION_POINTERS ep)
+{
+    static volatile LONG reported;
+    uintptr_t fault;
+
+    if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION)
+        return EXCEPTION_CONTINUE_SEARCH;
+    fault = (uintptr_t)ep->ExceptionRecord->ExceptionInformation[1];
+#if defined(CHIHIRO_RENDERER_VULKAN)
+    /* the watch reads the access kind from the record ([0] 1 = write) */
+    if (ch_vk_runtime_write_fault(fault, ep->ExceptionRecord))
+        return EXCEPTION_CONTINUE_EXECUTION;
+#endif
+    if (xbox_VehMmioFault(ep))
+        return EXCEPTION_CONTINUE_EXECUTION;
+    if (InterlockedExchange(&reported, 1) == 0) {
+        dump_guest(fault);
+        fprintf(stderr, "  host pc %p, %s access\n",
+                (void *)(uintptr_t)ep->ContextRecord->Rip,
+                ep->ExceptionRecord->ExceptionInformation[0] ? "write" : "read");
+        fflush(stderr);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void install_fault_handler(void)
+{
+    AddVectoredExceptionHandler(1, fault_veh);
+}
+#else
 static struct sigaction s_old_segv, s_old_bus;
 
 static void fault_handler(int sig, siginfo_t *si, void *ucv)
@@ -183,6 +229,7 @@ static void install_fault_handler(void)
     sigaction(SIGSEGV, &sa, &s_old_segv);
     sigaction(SIGBUS, &sa, &s_old_bus);
 }
+#endif /* _WIN32 */
 
 /* ── Helpers ───────────────────────────────────────────────── */
 
@@ -256,6 +303,24 @@ void vc3_relaunch(void)
         extern void vc3_quest_restart(void);   /* src/android/quest_host.c */
         vc3_quest_restart();
     }
+#elif defined(_WIN32)
+    /* No exec on Windows: start this program again, then end this one. */
+    (void)exe; (void)size;
+    {
+        STARTUPINFOW si;
+        PROCESS_INFORMATION pi;
+        wchar_t self[MAX_PATH];
+        memset(&si, 0, sizeof si);
+        si.cb = sizeof si;
+        if (GetModuleFileNameW(NULL, self, MAX_PATH) &&
+                CreateProcessW(self, GetCommandLineW(), NULL, NULL, FALSE, 0,
+                               NULL, NULL, &si, &pi)) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            fflush(NULL);
+            ExitProcess(0);
+        }
+    }
 #else
 #if defined(__APPLE__)
     if (s_argv && _NSGetExecutablePath(exe, &size) == 0)
@@ -322,6 +387,10 @@ static void chihiro_launch_image(const char *path, const uint8_t *page)
         chihiro_quest_launch(name);
         remove(page_path);          /* no app to hand it to */
     }
+#elif defined(_WIN32)
+    /* One game per download on Windows: no sibling images to start. */
+    (void)exe; (void)bin; (void)page_path; (void)page;
+    fprintf(stderr, "[launch] %s: not supported on Windows, exiting\n", path);
 #else
     {
         uint32_t size = sizeof(exe);
@@ -536,6 +605,14 @@ int main(int argc, char **argv)
     chihiro_profile_apply(chihiro_game());
     gp = chihiro_profile();
     dir = argc > 1 ? argv[1] : ch_env("GAME_DIR");
+#if defined(_WIN32)
+    /* The game folder (found, or imported from the one file the user has),
+     * the log, settings and saves in %LOCALAPPDATA%\<prefix>; NULL: the
+     * user was told why and nothing runs. */
+    dir = chihiro_win_setup(argc, argv);
+    if (!dir)
+        return 1;
+#endif
     save = ch_env("SAVE_DIR");
 
     s_argv = argv;
@@ -653,6 +730,8 @@ int main(int argc, char **argv)
 #if defined(__APPLE__)
     /* SDL's scanout window uses Metal, never an implicit OpenGL renderer. */
     setenv("SDL_RENDER_DRIVER", "metal", 1);
+#elif defined(_WIN32)
+    /* SDL's own choice there: Direct3D. */
 #else
     setenv("SDL_RENDER_DRIVER", "software", 1);
 #endif

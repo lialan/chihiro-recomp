@@ -1,0 +1,3 @@
+/* Windows: the exe's manifest (win_app.manifest). */
+#include <winuser.h>
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "win_app.manifest"

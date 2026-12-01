@@ -47,6 +47,19 @@ if(CHIHIRO_RENDERER STREQUAL "vulkan")
 elseif(NOT CHIHIRO_RENDERER STREQUAL "opengl")
     message(FATAL_ERROR "Unsupported CHIHIRO_RENDERER=${CHIHIRO_RENDERER}")
 endif()
+if(WIN32)
+    # Windows: the toolkit's SDL2 window, input and audio, as on the Mac;
+    # the renderer is this runtime's Vulkan, not the toolkit's D3D11.
+    set(XBOXRECOMP_SDL_HOST ON CACHE BOOL "SDL2 host on Windows" FORCE)
+    # One self-contained exe: SDL2 linked in. SDL2::SDL2 is made the static
+    # library here, before the toolkit's find_package(SDL2), whose shared
+    # target file then sees it defined and steps aside.
+    find_file(CHIHIRO_SDL2_STATIC_TARGETS SDL2staticTargets.cmake
+              PATH_SUFFIXES lib/cmake/SDL2 REQUIRED)
+    include(${CHIHIRO_SDL2_STATIC_TARGETS})
+    add_library(SDL2::SDL2 INTERFACE IMPORTED)
+    target_link_libraries(SDL2::SDL2 INTERFACE SDL2::SDL2-static)
+endif()
 add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 add_subdirectory(runtime)
 

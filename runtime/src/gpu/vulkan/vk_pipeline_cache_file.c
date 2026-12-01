@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #if !defined(_WIN32)
 #include <unistd.h>
 #endif
@@ -10,11 +11,9 @@ static const unsigned char magic[8]={'C','H','V','K','P','C',0,1};
 static uint64_t read64(const unsigned char *p) {
     uint64_t n=0;for(unsigned i=0;i<8;i++) n|=(uint64_t)p[i]<<(8*i);return n;
 }
-#if !defined(_WIN32)
 static void write64(unsigned char *p,uint64_t n) {
     for(unsigned i=0;i<8;i++) p[i]=(unsigned char)(n>>(8*i));
 }
-#endif
 static uint64_t checksum(const unsigned char *p,size_t n) {
     uint64_t h=UINT64_C(14695981039346656037);
     for(size_t i=0;i<n;i++) h=(h^p[i])*UINT64_C(1099511628211);
@@ -82,10 +81,25 @@ VkResult ch_vk_pipeline_cache_file_load(VkPhysicalDevice physical,VkDevice devic
     VkResult r=create_cache(device,blob,size,cache,loaded);free(blob);return r;
 }
 
-int ch_vk_pipeline_cache_file_save(VkDevice device,VkPipelineCache cache,const char *path) {
 #if defined(_WIN32)
-    (void)device;(void)cache;(void)path;return 0;
-#else
+#include <fcntl.h>
+#include <io.h>
+#include <process.h>
+/* mkstemp: the C runtime has none. Replace the template's trailing XXXXXX
+ * with the process id and a counter, created exclusively (binary). */
+static int cache_mkstemp(char *name) {
+    static unsigned counter;
+    size_t n=strlen(name);if(n<6) return -1;
+    for(int tries=0;tries<100;tries++) {
+        snprintf(name+n-6,7,"%03X%03X",(unsigned)_getpid()&0xFFF,(++counter)&0xFFF);
+        int fd=_open(name,_O_CREAT|_O_EXCL|_O_WRONLY|_O_BINARY,0600);
+        if(fd>=0 || errno!=EEXIST) return fd;
+    }
+    return -1;
+}
+#define mkstemp cache_mkstemp
+#endif
+int ch_vk_pipeline_cache_file_save(VkDevice device,VkPipelineCache cache,const char *path) {
     if(!device || !cache || !path || !*path) return 0;
     size_t size=0;
     VkResult query=vkGetPipelineCacheData(device,cache,&size,NULL);
@@ -113,5 +127,4 @@ int ch_vk_pipeline_cache_file_save(VkDevice device,VkPipelineCache cache,const c
     }
     if(ok) fprintf(stderr,"[Vulkan pipeline cache] saved_bytes=%zu\n",size);
     free(pending);free(blob);return ok;
-#endif
 }

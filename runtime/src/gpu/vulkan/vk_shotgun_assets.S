@@ -17,6 +17,12 @@
 #define SYM(x) _##x
 #define HIDE .private_extern
     .const_data
+#elif defined(_WIN32)
+/* PE/COFF: no symbol visibility; .globl again is harmless. x86-64 has no
+ * leading underscore. */
+#define SYM(x) x
+#define HIDE .globl
+    .section .rdata,"dr"
 #else
 #define SYM(x) x
 #define HIDE .hidden

@@ -11,10 +11,10 @@
  *           Vulkan renderer counts from the title's own rate: Silent Scope
  *           presents every other vblank, so at 60 it gets one made frame
  *           between each pair of its own (gpu/vulkan/vk_interp.h).
- *   scale   1 (default) to 4: internal resolution, 640x480 times scale.
+ *   scale   1 (default), 1.5, 2, 3 or 4: internal resolution, 640x480 times scale.
  *   stereo  0 (default; 1 on the Quest): the 3D view in stereo, each eye
  *           its own picture with depth (gl_backend.c).
- *   aspect  4:3 (default) or 16:9: at 16:9 the 3D view extends to the
+ *   aspect  4:3 (default; 16:9 for a profile with gpu.default_wide) or 16:9: at 16:9 the 3D view extends to the
  *           sides (hor+) and the HUD moves to the screen edges; movies
  *           and menus stay 4:3 (gl_backend.c, surf_xform). The Vulkan
  *           renderer's 16:9 keeps the game's 4:3 picture, HUD included,
@@ -40,17 +40,18 @@
 
 #include "display_settings.h"
 #include "chihiro/ch_env.h"
+#include "chihiro/chihiro_profile.h"
 
-static int s_fps = 60, s_scale = 1, s_wide, s_stereo;
+static int s_fps = 60, s_scale10 = 10, s_wide, s_stereo;   /* scale in tenths */
 
 static int fps_ok(int fps)
 {
     return fps >= 60 && fps <= VC3_FPS_MAX && fps % 60 == 0;
 }
 
-static int scale_ok(int scale)
+static int scale_ok(int scale10)
 {
-    return scale >= 1 && scale <= VC3_SCALE_MAX;
+    return scale10 == 10 || scale10 == 15 || scale10 == 20 || scale10 == 30 || scale10 == 40;
 }
 
 static void settings_path(char *buf, size_t n, int dir_only)
@@ -149,22 +150,24 @@ void vc3_display_init(void)
     /* The Quest: 1x. Stereo at 2x is twice 1706x960 through every pass,
      * which the Quest 3's GPU holds at 15-35 fps in combat (56-60 at 1x);
      * scale=2 (or VC3_SCALE=2) for a sharper screen in mono. */
-    n = v ? atoi(v) : 1;
+    n = v ? (int)(atof(v) * 10.0 + 0.5) : 10;
 #else
-    n = v ? atoi(v) : 1;
+    n = v ? (int)(atof(v) * 10.0 + 0.5) : 10;
 #endif
     if (!scale_ok(n)) {
         if (env)
-            fprintf(stderr, "[VC3] VC3_SCALE=%s: not 1..%d; using 1\n", v, VC3_SCALE_MAX);
-        n = 1;
+            fprintf(stderr, "[VC3] VC3_SCALE=%s: not 1, 1.5, 2, 3 or 4; using 1\n", v);
+        n = 10;
     }
-    __atomic_store_n(&s_scale, n, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_scale10, n, __ATOMIC_RELAXED);
 
     v = setting("ASPECT", "aspect=", &env);
 #if defined(__ANDROID__)
     if (!v)
         v = "16:9";                    /* the Quest: a wide screen in front */
 #endif
+    if (!v && chihiro_game()->gpu.default_wide)
+        v = "16:9";
     if (env && !parse_wide(v) && strcmp(v, "4:3"))
         fprintf(stderr, "[VC3] VC3_ASPECT=%s: not 4:3 or 16:9; using 4:3\n", v);
     __atomic_store_n(&s_wide, parse_wide(v), __ATOMIC_RELAXED);
@@ -179,7 +182,7 @@ void vc3_display_init(void)
 
     fprintf(stderr, "[VC3] display %d fps (game 60)%s, %dx%d internal, %s%s\n",
             vc3_fps_get(), vc3_fps_get() > 60 ? " motion-interpolated" : "",
-            640 * vc3_scale_get(), 480 * vc3_scale_get(),
+            64 * vc3_scale10_get(), 48 * vc3_scale10_get(),
             vc3_wide_get() ? "16:9" : "4:3", vc3_stereo_get() ? ", stereo 3D" : "");
 }
 
@@ -217,21 +220,39 @@ void vc3_fps_toggle(void)
     vc3_fps_set(vc3_fps_get() == 60 ? 120 : 60);
 }
 
+int vc3_scale10_get(void)
+{
+    return __atomic_load_n(&s_scale10, __ATOMIC_RELAXED);
+}
+
+float vc3_scale_getf(void)
+{
+    return (float)vc3_scale10_get() / 10.0f;
+}
+
 int vc3_scale_get(void)
 {
-    return __atomic_load_n(&s_scale, __ATOMIC_RELAXED);
+    return (vc3_scale10_get() + 5) / 10;    /* 1.5x counts as 2 */
+}
+
+void vc3_scale10_set(int scale10)
+{
+    char buf[16];
+
+    if (!scale_ok(scale10) || scale10 == vc3_scale10_get())
+        return;
+    __atomic_store_n(&s_scale10, scale10, __ATOMIC_RELAXED);
+    if (scale10 % 10)
+        snprintf(buf, sizeof buf, "%d.%d", scale10 / 10, scale10 % 10);
+    else
+        snprintf(buf, sizeof buf, "%d", scale10 / 10);
+    vc3_setting_put("scale=", buf);
+    fprintf(stderr, "[VC3] internal resolution %dx%d\n", 64 * scale10, 48 * scale10);
 }
 
 void vc3_scale_set(int scale)
 {
-    char buf[16];
-
-    if (!scale_ok(scale) || scale == vc3_scale_get())
-        return;
-    __atomic_store_n(&s_scale, scale, __ATOMIC_RELAXED);
-    snprintf(buf, sizeof buf, "%d", scale);
-    vc3_setting_put("scale=", buf);
-    fprintf(stderr, "[VC3] internal resolution %dx%d\n", 640 * scale, 480 * scale);
+    vc3_scale10_set(scale * 10);
 }
 
 int vc3_stereo_get(void)

@@ -54,6 +54,13 @@ else()
     list(APPEND rt_sources src/host/vr_view_desktop.c)
 endif()
 
+if(WIN32)
+    # The game folder, or importing it from the user's one file (Windows):
+    # the SquashFS image unpacked in-process, zstd linked in.
+    list(APPEND rt_sources src/host/win_import.c src/host/squashfs_import.c)
+    find_library(CHIHIRO_ZSTD_STATIC NAMES libzstd.a REQUIRED)
+    find_path(CHIHIRO_ZSTD_INCLUDE zstd.h REQUIRED)
+endif()
 add_library(chihiro_rt STATIC ${rt_sources})
 # What the runtime and a game's code include: the runtime's headers, the
 # toolkit's (recomp_types.h as the toolkit's template: the register layout
@@ -69,6 +76,15 @@ set(rt_includes
     ${XBOXRECOMP_DIR}/src/platform)
 target_include_directories(chihiro_rt PUBLIC ${rt_includes})
 target_link_libraries(chihiro_rt PUBLIC xboxrecomp)
+if(WIN32)
+    target_include_directories(chihiro_rt PRIVATE ${CHIHIRO_ZSTD_INCLUDE})
+    target_link_libraries(chihiro_rt PUBLIC ${CHIHIRO_ZSTD_STATIC})
+endif()
+if(MINGW)
+    # The POSIX names the runtime uses, on the Windows C runtime.
+    target_compile_options(chihiro_rt PUBLIC
+        "$<$<COMPILE_LANGUAGE:C>:SHELL:-include ${CHIHIRO_RT_DIR}/host/win_posix.h>")
+endif()
 if(ANDROID)
     if(CHIHIRO_RENDERER STREQUAL "opengl")
         target_compile_definitions(chihiro_rt PUBLIC VC3_GLES=1)
@@ -121,6 +137,16 @@ function(chihiro_runtime target generated_dir)
     # Let the crash handler name the lifted function at a host PC (dladdr).
     if(APPLE)
         target_link_options(${target} PRIVATE -Wl,-export_dynamic)
+    endif()
+    if(WIN32)
+        # A window, no console; win_import.c logs to %LOCALAPPDATA%. One
+        # file: the C/C++ runtime support and winpthreads linked in (only
+        # Windows' own DLLs and the GPU driver's vulkan-1.dll are imported),
+        # and a manifest (per-monitor DPI aware, common controls 6).
+        enable_language(RC)
+        target_sources(${target} PRIVATE ${CHIHIRO_RT_DIR}/host/win_app.rc)
+        target_link_options(${target} PRIVATE -Wl,--subsystem,windows -static)
+        target_link_libraries(${target} PRIVATE comdlg32 bcrypt shell32)
     endif()
 endfunction()
 

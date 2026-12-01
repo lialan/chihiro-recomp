@@ -1,7 +1,7 @@
 /*
  * The Display menu:
  *
- *   Display > Internal Resolution > 1x (640x480) .. 4x (2560x1920)
+ *   Display > Internal Resolution > 1x (640x480), 1.5x, 2x, 3x, 4x (2560x1920)
  *   Display > Aspect Ratio        > 4:3 / 16:9
  *   Display > Frame Rate          > 60 fps / 120 fps, Toggle (F10)
  *   Controls > one item per cabinet action (coin, start, fire, reload, test,
@@ -42,7 +42,7 @@
 
 - (void)pickScale:(NSMenuItem *)item
 {
-    vc3_scale_set((int)item.tag);
+    vc3_scale10_set((int)item.tag);    /* tags in tenths */
 }
 
 - (void)pickAspect:(NSMenuItem *)item
@@ -68,7 +68,7 @@
     if (item.action == @selector(pickRate:))
         on = item.tag == vc3_fps_get();
     else if (item.action == @selector(pickScale:))
-        on = item.tag == vc3_scale_get();
+        on = item.tag == vc3_scale10_get();
     else if (item.action == @selector(pickAspect:))
         on = item.tag == vc3_wide_get();
     else if (item.action == @selector(learnKey:)) {
@@ -121,9 +121,13 @@ void vc3_menu_install(void)
         s_target = [VC3MenuTarget new];
 
         res = [[NSMenu alloc] initWithTitle:@"Internal Resolution"];
-        for (i = 1; i <= VC3_SCALE_MAX; i++)
-            [res addItem:choice([NSString stringWithFormat:@"%dx (%dx%d)", i,
-                                 640 * i, 480 * i], @selector(pickScale:), i)];
+        {
+            static const int tenths[] = { 10, 15, 20, 30, 40 };
+            for (i = 0; i < (int)(sizeof tenths / sizeof tenths[0]); i++)
+                [res addItem:choice([NSString stringWithFormat:@"%gx (%dx%d)",
+                                     tenths[i] / 10.0, 64 * tenths[i], 48 * tenths[i]],
+                                    @selector(pickScale:), tenths[i])];
+        }
 
         aspect = [[NSMenu alloc] initWithTitle:@"Aspect Ratio"];
         [aspect addItem:choice(@"4:3", @selector(pickAspect:), 0)];

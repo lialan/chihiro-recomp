@@ -7672,7 +7672,7 @@ static void scale_pick(int on)
         s_sy = sy < 1.0f ? 1.0f : sy > 4.0f ? 4.0f : sy;
         return;
     }
-    s_sx = s_sy = (float)vc3_scale_get();
+    s_sx = s_sy = vc3_scale_getf();
 }
 
 /* The effect target's source at the effect scale (fx_low). VC3 copies its
@@ -8062,7 +8062,7 @@ void vc3_gl_backend_register(void)
     }
     s_st.on = genv("GL_STATS") != NULL;
     texstat_init();
-    s_sx = s_sy = (float)vc3_scale_get();
+    s_sx = s_sy = vc3_scale_getf();
     s_wide = vc3_wide_get();
     s_stereo = vc3_stereo_get();
     {

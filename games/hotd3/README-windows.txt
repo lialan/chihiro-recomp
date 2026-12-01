@@ -1,0 +1,51 @@
+The House of the Dead III (Sega Chihiro) - native Windows port
+===============================================================
+
+A static recompilation: the arcade game's code translated to native x64
+code, with Vulkan graphics. No emulator.
+
+THE GAME ITSELF IS NOT INCLUDED. You need one file of your own:
+
+    House Of the Dead 3.squashfs     (331,288,576 bytes)
+    SHA-256 5b24985d649b4ccf9e486d8de12bf4b6508fe88740c64c9bf472bed0667308c3
+
+Requirements: Windows 10 or 11, 64-bit, and a graphics card with a Vulkan
+driver (any recent NVIDIA, AMD or Intel driver has one).
+
+Install and play
+----------------
+1. HOTD3Recomp.exe is the whole program: put it anywhere (no installer, no
+   other files needed).
+2. Run HOTD3Recomp.exe. If Windows SmartScreen warns about an unrecognised
+   app, click "More info", then "Run anyway".
+3. It asks for "House Of the Dead 3.squashfs": choose the file (or drag the
+   file onto HOTD3Recomp.exe). It is checked and unpacked once into
+   %LOCALAPPDATA%\HOTD3\game (about 360 MB); you can delete or move the
+   .squashfs afterwards. Later starts go straight to the game.
+
+Controls
+--------
+  Mouse            aim
+  Left button      fire
+  Right button     reload
+  5 / 6            insert coin (player 1 / 2)
+  1 / 2            start (player 1 / 2)
+  F2 / F1          test / service
+  F11 / Alt+Enter  fullscreen
+  F10              60 / 120 fps
+The picture is 16:9 by default. Display choices are saved in
+%LOCALAPPDATA%\HOTD3\settings (aspect=4:3 for the arcade's own shape;
+scale=1..4 for the internal resolution).
+
+Files
+-----
+  Game (imported):  %LOCALAPPDATA%\HOTD3\game
+  Saves:            %LOCALAPPDATA%\HOTD3\save
+  Settings:         %LOCALAPPDATA%\HOTD3\settings
+  Log (last run):   %LOCALAPPDATA%\HOTD3\hotd3.log
+To import again, delete the "game" folder, or drag the .squashfs onto
+HOTD3Recomp.exe.
+
+Source: https://github.com/lialan/vc3-recomp  (games/hotd3)
+Third-party licences (SDL2, zstd, zlib, winpthreads, xboxrecomp, the 3D
+gun models) are in licenses/.

@@ -3,7 +3,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
-#if !defined(_WIN32)
+#if defined(_WIN32)
+/* Windows: VirtualProtect for mprotect; a write to a watched page arrives
+ * through the host's vectored exception handler (main.c), whose context
+ * here is the EXCEPTION_RECORD. */
+#include <windows.h>
+#define PROT_READ 1
+#define PROT_WRITE 2
+static int mprotect(void *at,size_t bytes,int prot) {
+    DWORD old;
+    return VirtualProtect(at,bytes,prot&PROT_WRITE?PAGE_READWRITE:PAGE_READONLY,&old)?0:-1;
+}
+#else
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/mman.h>
@@ -13,6 +24,7 @@
 #include <mach/mach_vm.h>
 #else
 #include <ucontext.h>
+#endif
 #endif
 _Static_assert(ATOMIC_INT_LOCK_FREE==2 && ATOMIC_LLONG_LOCK_FREE==2,
     "write fault handler requires lock-free atomics");
@@ -89,12 +101,28 @@ static int read_permissions(ChGuestWriteWatch *w) {
         }
     }
     return 1;
+#elif defined(_WIN32)
+    for(size_t v=0;v<w->count;v++) {
+        uintptr_t at=(uintptr_t)w->views[v].base,end=at+w->views[v].bytes;
+        while(at<end) {
+            MEMORY_BASIC_INFORMATION m;
+            if(!VirtualQuery((void *)at,&m,sizeof m) || !m.RegionSize) return 0;
+            uintptr_t lo=(uintptr_t)m.BaseAddress,hi=lo+m.RegionSize;
+            if(m.State==MEM_COMMIT && m.Protect==PAGE_READWRITE) permissions(w,v,lo,hi);
+            at=hi;
+        }
+    }
+    return 1;
 #else
     (void)w;return 0;
 #endif
 }
 ChGuestWriteWatch *ch_guest_write_watch_create(const ChGuestWriteView *views,size_t count) {
+#if defined(_WIN32)
+    SYSTEM_INFO si;GetSystemInfo(&si);long page_size=(long)si.dwPageSize;
+#else
     long page_size=sysconf(_SC_PAGESIZE);
+#endif
     if(!views || !count || count>32 || page_size<=0) return NULL;
     size_t size=(size_t)page_size,bytes=0;
     for(size_t v=0;v<count;v++) {
@@ -226,8 +254,14 @@ int ch_guest_write_range_changed(ChGuestWriteRange *r) {
 void ch_guest_write_range_rebase(ChGuestWriteRange *r) {if(r) (void)ch_guest_write_range_changed(r);}
 int ch_guest_write_fault_is_write(void *context) {
     if(!context) return 0;
+#if defined(_WIN32)
+    const EXCEPTION_RECORD *er=context;    /* access violation: [0] 1 = write */
+    return er->NumberParameters>=2 && er->ExceptionInformation[0]==1;
+#else
     ucontext_t *uc=context;
-#if defined(__APPLE__) && defined(__aarch64__)
+#endif
+#if defined(_WIN32)
+#elif defined(__APPLE__) && defined(__aarch64__)
     uint64_t esr=uc->uc_mcontext->__es.__esr;
     return ((esr>>26)==0x24 || (esr>>26)==0x25) && (esr&(1u<<6));
 #elif defined(__APPLE__) && defined(__x86_64__)
@@ -308,17 +342,4 @@ void ch_guest_write_watch_stats(const ChGuestWriteWatch *w,ChGuestWriteStats *ou
     *out=(ChGuestWriteStats){w->ranges,w->checks,w->unchanged,
         atomic_load_explicit(&w->faults,memory_order_relaxed),atomic_load_explicit(&w->protect_calls,memory_order_relaxed),w->single_pass_checks,w->single_pass_pages};
 }
-#else
-ChGuestWriteWatch *ch_guest_write_watch_create(const ChGuestWriteView *v,size_t n) {(void)v;(void)n;return NULL;}
-ChGuestWriteRange *ch_guest_write_range_create(ChGuestWriteWatch *w,const void *p,size_t n) {(void)w;(void)p;(void)n;return NULL;}
-void ch_guest_write_range_destroy(ChGuestWriteRange *r) {(void)r;}
-int ch_guest_write_range_changed(ChGuestWriteRange *r) {(void)r;return 1;}
-void ch_guest_write_range_rebase(ChGuestWriteRange *r) {(void)r;}
-int ch_guest_write_watch_fault(ChGuestWriteWatch *w,uintptr_t p,int write_access) {(void)w;(void)p;(void)write_access;return 0;}
-int ch_guest_write_fault_is_write(void *context) {(void)context;return 0;}
-void ch_guest_write_watch_begin(ChGuestWriteWatch *w,void *p,size_t n) {(void)w;(void)p;(void)n;}
-void ch_guest_write_watch_end(ChGuestWriteWatch *w,void *p,size_t n) {(void)w;(void)p;(void)n;}
-void ch_guest_write_watch_invalidate(ChGuestWriteWatch *w,void *p,size_t n) {(void)w;(void)p;(void)n;}
-int ch_guest_write_watch_destroy(ChGuestWriteWatch *w) {(void)w;return 1;}
-void ch_guest_write_watch_stats(const ChGuestWriteWatch *w,ChGuestWriteStats *out) {(void)w;if(out) memset(out,0,sizeof *out);}
-#endif
+
