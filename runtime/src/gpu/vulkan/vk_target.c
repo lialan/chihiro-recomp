@@ -1402,6 +1402,14 @@ static void close_draw(ChVkTarget *t) {
         vkCmdWriteTimestamp(t->command,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,t->draw_pool[t->slot],i);
     }
 }
+/* The whole target, as the pipelines once baked it: their viewport and
+ * scissor are dynamic, set after every bind. */
+static void target_viewport(ChVkTarget *t) {
+    const VkViewport viewport={0,0,(float)t->width,(float)t->height,0,1};
+    const VkRect2D scissor={{0,0},{t->width,t->height}};
+    vkCmdSetViewport(t->command,0,1,&viewport);
+    vkCmdSetScissor(t->command,0,1,&scissor);
+}
 /* keep_open: the draw stays open (close_draw), for identical ones to join. */
 static VkResult record_batch(ChVkTarget *t,VkBuffer geometry,VkDeviceSize index_offset,uint32_t index_count,int keep_open) {
     VkResult result;
@@ -1409,6 +1417,7 @@ static VkResult record_batch(ChVkTarget *t,VkBuffer geometry,VkDeviceSize index_
     TRY(begin_batch(t));
     if(t->recorded_pipeline!=t->active_pipeline->pipeline) {
         vkCmdBindPipeline(t->command,VK_PIPELINE_BIND_POINT_GRAPHICS,t->active_pipeline->pipeline);
+        target_viewport(t);
         t->recorded_pipeline=t->active_pipeline->pipeline;t->recorded_stencil_valid=0;t->resource_stats.batch_pipeline_binds++;
     }
     if(t->active_pipeline->key.depth.stencilTestEnable &&
@@ -1544,6 +1553,7 @@ static VkResult render_read(ChVkTarget *t, const float rgba[4], uint32_t clear_f
         if(t->count_requested) vkCmdResetQueryPool(t->command,t->queries,0,1);
         vkCmdBeginRenderPass(t->command,&rp,VK_SUBPASS_CONTENTS_INLINE);
         vkCmdBindPipeline(t->command,VK_PIPELINE_BIND_POINT_GRAPHICS,t->active_pipeline->pipeline);
+        target_viewport(t);
         vkCmdSetBlendConstants(t->command,t->blend_constants);
         if(t->active_pipeline->key.depth.stencilTestEnable)
             vkCmdSetStencilReference(t->command,VK_STENCIL_FACE_FRONT_AND_BACK,t->stencil_reference);
@@ -1761,9 +1771,12 @@ static uint64_t diagnostic_hash(uint64_t hash,const void *data,size_t size) {
     for(size_t i=0;i<size;i++) hash=(hash^p[i])*UINT64_C(1099511628211);
     return hash;
 }
-static uint64_t key_identity(uint32_t width,uint32_t height,uint32_t depth_format,uint32_t input_pass,const PipelineKey *key) {
+/* A pipeline's identity: its key and the render pass it is built against --
+ * not the target's size (viewport and scissor are dynamic); foveated is the
+ * one thing a target's width decides about the pass (target_pass). */
+static uint64_t key_identity(uint32_t foveated,uint32_t depth_format,uint32_t input_pass,const PipelineKey *key) {
     uint64_t h=UINT64_C(14695981039346656037);
-    const uint32_t target[]={width,height,depth_format,input_pass};
+    const uint32_t target[]={foveated,depth_format,input_pass};
     h=diagnostic_hash(h,target,sizeof target);
     h=diagnostic_hash(h,&key->blend,sizeof key->blend);
     const size_t depth_start=offsetof(VkPipelineDepthStencilStateCreateInfo,depthTestEnable);
@@ -1781,8 +1794,9 @@ static uint64_t key_identity(uint32_t width,uint32_t height,uint32_t depth_forma
     h=diagnostic_hash(h,key->vertex_formats,sizeof key->vertex_formats);
     return diagnostic_hash(h,key->fixed_fetch,sizeof key->fixed_fetch);
 }
+static int target_foveated(VkDevice device,uint32_t width);
 static uint64_t pipeline_identity(const ChVkTarget *t,const PipelineKey *key) {
-    return key_identity(t->width,t->height,(uint32_t)t->depth_format,(uint32_t)t->input_pass,key);
+    return key_identity((uint32_t)target_foveated(t->device,t->width),(uint32_t)t->depth_format,(uint32_t)t->input_pass,key);
 }
 /* The render pass a target's pipelines are built against: R8G8B8A8 color
  * and depth; with input_pass the depth an input attachment too. */
@@ -2174,19 +2188,22 @@ static VkResult pipeline_build(VkDevice device,VkPipelineCache cache,VkRenderPas
         .vertexAttributeDescriptionCount=key->fixed?0:9,.pVertexAttributeDescriptions=key->fixed?NULL:attrs};
     VkPipelineInputAssemblyStateCreateInfo assembly={.sType=VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
         .topology=VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
-    VkViewport viewport={0,0,(float)width,(float)height,0,1};
-    VkRect2D scissor={{0,0},{width,height}};
+    /* Viewport and scissor are dynamic (target_viewport, after each bind): a
+     * pipeline serves a target of any size, so the 1x recipes and driver
+     * cache cover 1.5x..4x and the 16:9 copies too. */
+    (void)height;
     VkPipelineViewportStateCreateInfo vp={.sType=VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
-        .viewportCount=1,.pViewports=&viewport,.scissorCount=1,.pScissors=&scissor};
+        .viewportCount=1,.scissorCount=1};
     VkPipelineRasterizationStateCreateInfo raster={.sType=VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
         .polygonMode=VK_POLYGON_MODE_FILL,.cullMode=key->cull,.frontFace=key->front,.lineWidth=1,.depthClampEnable=key->fixed!=0};
     VkPipelineMultisampleStateCreateInfo ms={.sType=VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
         .rasterizationSamples=VK_SAMPLE_COUNT_1_BIT};
     VkPipelineColorBlendStateCreateInfo cb={.sType=VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
         .attachmentCount=1,.pAttachments=&key->blend};   /* blend constants: dynamic */
-    VkDynamicState dynamic_states[]={VK_DYNAMIC_STATE_BLEND_CONSTANTS,VK_DYNAMIC_STATE_STENCIL_REFERENCE};
+    VkDynamicState dynamic_states[]={VK_DYNAMIC_STATE_VIEWPORT,VK_DYNAMIC_STATE_SCISSOR,
+        VK_DYNAMIC_STATE_BLEND_CONSTANTS,VK_DYNAMIC_STATE_STENCIL_REFERENCE};
     VkPipelineDynamicStateCreateInfo dynamic={.sType=VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-        .dynamicStateCount=key->depth.stencilTestEnable?2:1,.pDynamicStates=dynamic_states};
+        .dynamicStateCount=key->depth.stencilTestEnable?4:3,.pDynamicStates=dynamic_states};
     VkGraphicsPipelineCreateInfo pipeline={.sType=VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
         .stageCount=2,.pStages=stages,.pVertexInputState=&input,.pInputAssemblyState=&assembly,
         .pViewportState=&vp,.pRasterizationState=&raster,.pMultisampleState=&ms,
@@ -2396,7 +2413,7 @@ VkResult ch_vk_target_recipes_start(VkDevice device,VkPipelineCache cache,const 
         Recipe r;
         while(fread(&r,sizeof r,1,in)==1) {
             if(!recipe_valid(&r)) {bad++;continue;}
-            if(!recipe_seen(key_identity(r.width,r.height,r.depth_format,r.input_pass,&r.key))) continue;
+            if(!recipe_seen(key_identity((uint32_t)target_foveated(device,r.width),r.depth_format,r.input_pass,&r.key))) continue;
             Recipe *grown=realloc(s_recipes.list,(s_recipes.count+1)*sizeof *grown);
             if(!grown) break;
             s_recipes.list=grown;s_recipes.list[s_recipes.count++]=r;
@@ -2411,7 +2428,7 @@ VkResult ch_vk_target_recipes_start(VkDevice device,VkPipelineCache cache,const 
     for(const unsigned char *p=ch_vk_packaged_recipes;p+sizeof(Recipe)<=ch_vk_packaged_recipes_end;p+=sizeof(Recipe)) {
         Recipe r;memcpy(&r,p,sizeof r);
         if(!recipe_valid(&r)) {packaged_bad++;continue;}
-        if(!recipe_seen(key_identity(r.width,r.height,r.depth_format,r.input_pass,&r.key))) continue;
+        if(!recipe_seen(key_identity((uint32_t)target_foveated(device,r.width),r.depth_format,r.input_pass,&r.key))) continue;
         Recipe *grown=realloc(s_recipes.list,(s_recipes.count+1)*sizeof *grown);
         if(!grown) break;
         s_recipes.list=grown;s_recipes.list[s_recipes.count++]=r;packaged++;
