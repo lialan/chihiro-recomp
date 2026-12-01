@@ -31,7 +31,7 @@ There is nothing to unpack or build: the first time you start the game it asks f
 | F2 / F1 | test / service |
 | F11 or Alt+Enter | fullscreen |
 
-The **Display** menu sets the aspect ratio (**16:9 by default**: the 3D view extends into the sides and the HUD moves to the edges; 4:3 is available), the internal resolution (1x–4x) and the frame rate (60, or 120 with motion-interpolated frames). The **Controls** menu rebinds the keys.
+The **Display** menu (the menu bar on macOS, the window's menu on Windows) sets the **internal resolution** (1x = the arcade's 640×480, 1.5x, 2x, 3x, 4x), the aspect ratio (**16:9 by default**: the 3D view extends into the sides and the HUD moves to the edges; 4:3 is available), the frame rate (60, or 120 with motion-interpolated frames) and fullscreen. The **Controls** menu rebinds the keys.
 
 > [!NOTE]
 > Your settings and saved cabinet data are stored separately from the game, so a later version can replace this one and keep them.

@@ -33,7 +33,8 @@ Controls
   F2 / F1          test / service
   F11 / Alt+Enter  fullscreen
 The menus (Display, Controls) set the aspect ratio (16:9 by default, 4:3
-available), internal resolution, frame rate and key bindings; choices are
+available), internal resolution (1x 640x480, 1.5x, 2x, 3x, 4x), frame
+rate and key bindings; choices are
 saved in ~/Library/Application Support/HOTD3/settings.
 
 Files

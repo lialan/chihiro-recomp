@@ -33,9 +33,11 @@ Controls
   F2 / F1          test / service
   F11 / Alt+Enter  fullscreen
   F10              60 / 120 fps
-The picture is 16:9 by default. Display choices are saved in
-%LOCALAPPDATA%\HOTD3\settings (aspect=4:3 for the arcade's own shape;
-scale=1..4 for the internal resolution).
+The window's menus (Display, Controls) set the internal resolution (1x
+640x480, 1.5x, 2x, 3x, 4x), the aspect ratio (16:9 by default, 4:3
+available), the frame rate, fullscreen and key bindings; the menu bar is
+hidden in fullscreen (F11 to leave it). Choices are saved in
+%LOCALAPPDATA%\HOTD3\settings.
 
 Files
 -----
