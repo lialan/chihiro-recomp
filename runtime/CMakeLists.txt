@@ -113,6 +113,11 @@ if(APPLE)
     target_compile_definitions(chihiro_rt PUBLIC VC3_MACOS_MENU=1)
     target_link_libraries(chihiro_rt PUBLIC "-framework Cocoa")
 endif()
+# The same menus on Windows: a Win32 menu bar on the SDL window (win_menu.c).
+if(WIN32)
+    target_sources(chihiro_rt PRIVATE src/host/win_menu.c)
+    target_compile_definitions(chihiro_rt PUBLIC VC3_WIN_MENU=1)
+endif()
 
 # chihiro_runtime(<target> <generated dir>): the game target on the runtime.
 # The entry points are the target's own objects (a static library's main or

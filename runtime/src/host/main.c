@@ -464,7 +464,7 @@ static void chihiro_launch_image(const char *path, const uint8_t *page)
 extern int xbox_HostWindowMain(int (*guest_main)(void));
 extern int vc3_quest_run(int (*guest_main)(void));   /* src/android/quest_host.c */
 extern void xbox_HostWindowOnOpen(void (*fn)(void));
-extern void vc3_menu_install(void);          /* src/macos_menu.m */
+extern void vc3_menu_install(void);          /* src/macos_menu.m, win_menu.c */
 
 static char s_game_dir[PATH_MAX], s_save_dir[PATH_MAX];
 static void *s_xbe;
@@ -780,7 +780,7 @@ int main(int argc, char **argv)
     /* Shown frames per game frame (VC3_FPS, else the saved setting); the
      * Display menu changes it from the window. */
     vc3_display_init();
-#if defined(VC3_MACOS_MENU)
+#if defined(VC3_MACOS_MENU) || defined(VC3_WIN_MENU)
     xbox_HostWindowOnOpen(vc3_menu_install);
 #endif
 
