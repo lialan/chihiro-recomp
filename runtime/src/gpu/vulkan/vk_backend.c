@@ -1137,12 +1137,16 @@ static void flip(void) {
             if(r!=VK_SUCCESS) fatal(r,"immersive flip");
         }
     }
-    /* Flat 16:9 (vk_wide.h): the frame just drawn went to the wide copies
-     * too; the presented surface's is what the host shows. The setting is
-     * read here, so a switch takes effect from the next frame. */
+    /* Flat 16:9 and the internal resolution (vk_wide.h): the frame just
+     * drawn went to the copies too; the presented surface's is what the host
+     * shows. The settings are read here, so a switch takes effect from the
+     * next frame. */
     const void *wide_px=NULL;uint32_t wide_w=0,wide_h=0;
     if(active->host.wide_view && active->host.present_rgba && active->host.raw_fixed) {
-        int on=active->host.wide_view(active->host.render_context)!=0;
+        int widen=active->host.wide_view(active->host.render_context)!=0;
+        float scale=active->host.display_scale?active->host.display_scale(active->host.render_context):1.f;
+        if(!(scale>=1.f && scale<=4.f)) scale=1.f;
+        int on=widen || scale>1.f;
         if(on && !active->wide) {
             ChVkWideConfig wc={.physical=active->host.physical,.device=active->host.device,.queue=active->host.queue,
                 .family=active->host.family,.pipeline_cache=active->pipeline_cache,.batch_limit=active->host.batch_draw_limit,
@@ -1151,12 +1155,14 @@ static void flip(void) {
             memcpy(wc.hud,active->host.wide_hud,sizeof wc.hud);
             VkResult r=ch_vk_wide_create(&wc,&active->wide);
             if(r!=VK_SUCCESS) fatal(r,"wide view creation");
-            fprintf(stderr,"[Vulkan] 16:9 view: on\n");
+            fprintf(stderr,"[Vulkan] display copy: on\n");
         }
         if(active->wide) {
             VkResult r=ch_vk_wide_flip(active->wide,active->wide_on?presented:0,&wide_px,&wide_w,&wide_h);
             if(r!=VK_SUCCESS && r!=VK_NOT_READY) fatal(r,"wide flip");
             if(r!=VK_SUCCESS) wide_px=NULL;
+            /* after the flip: this frame was drawn in the old mode */
+            ch_vk_wide_mode(active->wide,widen,scale);
         }
         active->wide_on=on && active->wide;
     }

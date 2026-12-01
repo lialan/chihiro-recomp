@@ -433,6 +433,10 @@ static void imm_test_stop(void)
 extern int vc3_wide_get(void);
 extern void xbox_FramebufferWindowSetPicture(uint32_t,uint32_t);
 static int wide_view(void *unused) {(void)unused;return vc3_wide_get();}
+/* The Display menu's internal resolution (1, 1.5, 2, 3, 4): the presented
+ * picture drawn that much larger (vk_backend.h display_scale). */
+extern float vc3_scale_getf(void);
+static float display_scale(void *unused) {(void)unused;return vc3_scale_getf();}
 static const void *pillarbox(const Nv2aSurface *surface,const void *rgba,int bgra,uint32_t *width)
 {
     static unsigned char *wide;static size_t capacity;
@@ -918,7 +922,7 @@ int ch_vk_runtime_start(void)
         .guest_base=(void *)xbox_GetMemoryOffset(),.guest_bytes=(size_t)0x80000000u+g_xbox_total_ram,
         .decode=nv2a_backend_decode_texture,.precise_queries=enabled.occlusionQueryPrecise,
         .raw_fixed=enabled.shaderClipDistance && enabled.depthClamp,
-        .present_rgba=present,.fatal=fatal,.wide_view=wide_view,
+        .present_rgba=present,.fatal=fatal,.wide_view=wide_view,.display_scale=display_scale,
         .immersive_program_flat_w=chihiro_profile()->vr.program_flat_w};   /* 16:9 tells 2D from 3D by it too */
     /* 16:9 in play: the HUD's pieces to the screen's edges, by the profile's VR HUD tiles */
     for(int i=0;chihiro_profile()->gpu.wide_hud && i<chihiro_profile()->vr.hud_tile_count && i<CH_VK_WIDE_HUD_MAX;i++) {

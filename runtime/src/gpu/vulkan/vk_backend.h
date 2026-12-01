@@ -133,6 +133,11 @@ typedef struct {
      * surface's wide picture (its height, 16:9) goes to present_rgba at its
      * own size instead of the guest surface. */
     int (*wide_view)(void *);
+    /* The internal resolution, read at each flip with wide_view (NULL: 1):
+     * above 1 the presented surface's copy (vk_wide.h; 4:3 when wide_view
+     * is 0) is drawn that many times larger and shown instead -- guest
+     * memory keeps the surfaces' own size. */
+    float (*display_scale)(void *);
     ChVkWideHud wide_hud[CH_VK_WIDE_HUD_MAX]; unsigned wide_hud_count;   /* ChVkWideConfig.hud */
     /* Called on fatal rendering errors. Must stop execution; abort follows if
      * it returns. No fallback or continued guest fence progress is allowed. */

@@ -38,6 +38,10 @@ typedef struct {
 } ChVkWideConfig;
 VkResult ch_vk_wide_create(const ChVkWideConfig *,ChVkWide **);
 void ch_vk_wide_destroy(ChVkWide *);
+/* The copies' shape and size, between frames: widen 1 for 16:9 (the default),
+ * 0 for the surface's own 4:3 (a copy only for the internal resolution);
+ * scale 1..4 (1.5 allowed): the internal resolution. A change remakes them. */
+void ch_vk_wide_mode(ChVkWide *,int widen,float scale);
 /* s: the guest surface as drawn (the target's extent). Not screen-shaped:
  * nothing. Draws without prepared GPU geometry are not mirrored (counted). */
 VkResult ch_vk_wide_clear(ChVkWide *,const Nv2aSurface *s,const Nv2aRenderState *,uint32_t flags,uint32_t argb,uint32_t zs);

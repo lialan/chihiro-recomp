@@ -21,6 +21,7 @@ struct WideSurface {
     uint32_t va,width,height;     /* the guest surface */
     ChVkTarget *target; unsigned char *pixels; size_t bytes;
     uint32_t tw,th;               /* the wide copy */
+    float ws;                     /* its internal resolution (copy pixels per guest pixel) */
     float xs,xo;                  /* clip x for the guest's picture in the middle */
     uint64_t serial;              /* the copy's contents, for snapshots */
     uint64_t last_3d;             /* the frame 3D was last drawn here */
@@ -32,6 +33,7 @@ struct WideSurface {
 };
 struct ChVkWide {
     ChVkWideConfig config;
+    int widen; float scale;       /* ch_vk_wide_mode: 16:9 or not, internal resolution */
     struct WideSurface surfaces[WIDE_SURFACES]; unsigned count;
     uint64_t frames,skipped,stretched,squeezed;
     unsigned char *shown; size_t shown_bytes;
@@ -41,11 +43,16 @@ static int screen_shaped(const Nv2aSurface *s) {
     return s && s->width && s->height && (uint64_t)s->width*3==(uint64_t)s->height*4;
 }
 /* As tall as the surface, 16:9 rounded to an even width: 640x480 -> 854x480,
- * the guest's 640 columns at 107..746, whole pixels. */
-static void wide_size(const Nv2aSurface *s,uint32_t *tw,uint32_t *th) {
-    *th=s->height;
-    *tw=((s->height*16+8)/9+1)&~1u;
-    if(*tw<s->width) *tw=s->width;
+ * the guest's 640 columns at 107..746, whole pixels; not widening, the
+ * surface's own size. Both times the internal resolution: 2x is 1708x960
+ * (1280x960 at 4:3), 1.5x 1281x720 -- the picture's width rounded the same
+ * way, so its columns stay whole in the middle. */
+static void wide_size(const ChVkWide *w,const Nv2aSurface *s,uint32_t *tw,uint32_t *th) {
+    uint32_t bw=s->width;
+    if(w->widen) {bw=((s->height*16+8)/9+1)&~1u;if(bw<s->width) bw=s->width;}
+    *th=(uint32_t)lroundf((float)s->height*w->scale);
+    *tw=(uint32_t)lroundf((float)bw*w->scale);
+    if(w->widen) *tw=(*tw+1)&~1u;
 }
 static struct WideSurface *find(ChVkWide *w,const Nv2aSurface *s) {
     for(unsigned i=0;i<w->count;i++) if(w->surfaces[i].va==s->color_va) {
@@ -65,8 +72,8 @@ static struct WideSurface *find(ChVkWide *w,const Nv2aSurface *s) {
 }
 static VkResult target(ChVkWide *w,struct WideSurface *f,const Nv2aSurface *s) {
     if(f->target) return VK_SUCCESS;
-    wide_size(s,&f->tw,&f->th);
-    f->xs=(float)s->width/(float)f->tw;f->xo=0;
+    wide_size(w,s,&f->tw,&f->th);
+    f->xs=(float)s->width*w->scale/(float)f->tw;f->xo=0;f->ws=w->scale;
     f->bytes=(size_t)f->tw*f->th*4;
     f->pixels=malloc(f->bytes); if(!f->pixels) return VK_ERROR_OUT_OF_HOST_MEMORY;
     VkResult r=ch_vk_target_create_depth(w->config.physical,w->config.device,w->config.queue,w->config.family,
@@ -87,10 +94,20 @@ VkResult ch_vk_wide_create(const ChVkWideConfig *config,ChVkWide **out) {
     *out=NULL;
     if(!config || !config->physical || !config->device || !config->queue) return VK_ERROR_INITIALIZATION_FAILED;
     ChVkWide *w=calloc(1,sizeof *w); if(!w) return VK_ERROR_OUT_OF_HOST_MEMORY;
-    w->config=*config;
+    w->config=*config;w->widen=1;w->scale=1.f;
     const char *e=getenv("CHIHIRO_VULKAN_WIDE_LOG");
     w->log=e?atoi(e):0;
     *out=w; return VK_SUCCESS;
+}
+/* A new shape or resolution: the copies are made again at their next use
+ * (called between frames, at a flip). */
+void ch_vk_wide_mode(ChVkWide *w,int widen,float scale) {
+    if(!w || !(scale>=1.f && scale<=4.f)) return;
+    widen=widen!=0;
+    if(widen==w->widen && scale==w->scale) return;
+    for(unsigned i=0;i<w->count;i++) {ch_vk_target_destroy(w->surfaces[i].target);free(w->surfaces[i].pixels);}
+    w->count=0;w->widen=widen;w->scale=scale;
+    if(w->log) fprintf(stderr,"[wide] %s at %gx\n",widen?"16:9":"4:3",(double)scale);
 }
 void ch_vk_wide_destroy(ChVkWide *w) {
     if(!w) return;
@@ -109,11 +126,19 @@ VkResult ch_vk_wide_clear(ChVkWide *w,const Nv2aSurface *s,const Nv2aRenderState
        (rs->clear_rect_set==3 && !(rs->clear_rect_h&65535) && !(rs->clear_rect_v&65535) &&
         (rs->clear_rect_h>>16)+1>=s->width && (rs->clear_rect_v>>16)+1>=s->height))
         return ch_vk_nv2a_clear_read(f->target,&extent,flags,argb,zs,f->pixels,f->bytes);
+    /* The rectangle's guest pixels (inclusive) in the copy's: scaled by the
+     * internal resolution, then moved to the picture's place. */
     Nv2aRenderState moved=*rs;
+    const float k=f->ws;
     uint32_t off=(f->tw-(uint32_t)lroundf(f->xs*f->tw))/2;
-    uint32_t x0=(rs->clear_rect_h&65535)+off,x1=(rs->clear_rect_h>>16)+off;
+    uint32_t x0=(uint32_t)floorf((float)(rs->clear_rect_h&65535)*k)+off;
+    uint32_t x1=(uint32_t)ceilf((float)((rs->clear_rect_h>>16)+1)*k)-1+off;
+    uint32_t y0=(uint32_t)floorf((float)(rs->clear_rect_v&65535)*k);
+    uint32_t y1=(uint32_t)ceilf((float)((rs->clear_rect_v>>16)+1)*k)-1;
     if(x1>=f->tw) x1=f->tw-1;
+    if(y1>=f->th) y1=f->th-1;
     moved.clear_rect_h=(x1<<16)|(x0&65535);
+    moved.clear_rect_v=(y1<<16)|(y0&65535);
     return ch_vk_nv2a_clear_panel_read(f->target,&extent,&moved,flags,argb,zs,f->pixels,f->bytes);
 }
 static int hud_joined(const WideBox *a,const WideBox *b) {
@@ -180,10 +205,12 @@ static struct WideSurface *wide_source(ChVkWide *w,const Nv2aTexture *tx) {
 /* A stretched draw sampling a surface that has a wide copy samples the copy:
  * a composite of a view stays a composite of the whole wide view. */
 struct WideResolve { ChVkWide *w; ChVkSampleResolver next; void *context; ChVkTarget *reader; int stretch; };
+/* Not widening, a copy is the surface itself at the internal resolution: any
+ * draw sampling the surface samples the copy (same picture, sharper). */
 static void lend_release(void *context,ChVkTexture *image) {(void)context;(void)image;}
 static VkResult wide_resolve(void *context,const Nv2aTexture *tx,ChVkSampleImage *out) {
     struct WideResolve *c=context;
-    struct WideSurface *f=c->stretch?wide_source(c->w,tx):NULL;
+    struct WideSurface *f=c->stretch || !c->w->widen?wide_source(c->w,tx):NULL;
     if(f && f->target!=c->reader) {
         Nv2aTexture key=*tx;key.width=f->tw;key.height=f->th;key.pitch=key.width*4;
         VkSamplerCreateInfo sampler;ChVkTexture *image=NULL;
@@ -207,7 +234,7 @@ VkResult ch_vk_wide_draw(ChVkWide *w,const Nv2aSurface *s,const Nv2aBatch *b,con
     int is3d=perspective(b,w->config.program_flat_w),stretch=0;
     Nv2aRawExtent e;
     if(is3d) f->last_3d=w->frames;
-    else {
+    else if(w->widen) {
         if(b->raw->extent && b->raw->extent(b->raw,&e) && isfinite(e.x1-e.x0) && e.x1-e.x0>=.9f*s->width) {
             const Nv2aTexture *tx=b->texture?b->texture:b->stage[0];
             int full=e.y1-e.y0>=.9f*s->height;
@@ -225,7 +252,7 @@ VkResult ch_vk_wide_draw(ChVkWide *w,const Nv2aSurface *s,const Nv2aBatch *b,con
      * in: to the screen's left or right edge, or stays in the middle. Menus,
      * movies and the attract's text stay with the 4:3 picture. */
     int side=0;
-    if(!is3d && !stretch && w->config.hud_count &&
+    if(w->widen && !is3d && !stretch && w->config.hud_count &&
        ((f->last_3d && w->frames-f->last_3d<WIDE_PLAY_FRAMES) ||
         (f->composited && w->frames+1-f->composited<WIDE_PLAY_FRAMES))) {
         Nv2aRawExtent h;
