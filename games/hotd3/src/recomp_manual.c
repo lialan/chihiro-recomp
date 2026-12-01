@@ -198,3 +198,10 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
     (void)xbox_va;
     return (recomp_func_t)0;
 }
+
+/* The players' shots against this frame's targets (from sub_00044DE0):
+ * the targets the enemies registered (sub_00043AD0) are read first, for
+ * the bot (bot.c), before the pass uses them up. */
+extern void sub_00044C30_gen(void);
+extern void hotd3_bot_targets(void (*generated)(void));
+void sub_00044C30(void) { hotd3_bot_targets(sub_00044C30_gen); }

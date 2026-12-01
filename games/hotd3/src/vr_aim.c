@@ -105,12 +105,15 @@ static void aim_log(uint32_t mode, uint32_t state, int host, int host_x, int hos
     focal = MEMF(FOCAL);
 }
 
+void hotd3_bot_frame(void);
+
 void hotd3_gun_aim(void (*generated)(void))
 {
     static int log = -1;
     static unsigned calls;
     int host = 0;
     generated();
+    hotd3_bot_frame();      /* bot.c: HOTD3_BOT, a player's aim and switches */
     const uint64_t v = __atomic_load_n(&s_aim, __ATOMIC_RELAXED);
     const int x = (int32_t)((uint32_t)v << 12) >> 12, y = (int32_t)((uint32_t)(v >> 20) << 12) >> 12;
     const uint32_t mode = MEM32(MODE), state = MEM32(STATE1);
