@@ -49,4 +49,9 @@ To import the game again, delete the `game` folder and start the app.
 - 16:9 widescreen by default; 4:3 in the Display menu.
 - Built from [`games/hotd3`](https://github.com/lialan/vc3-recomp/tree/hotd3-v0.1.0/games/hotd3) of this repository, on the [lialan/xboxrecomp](https://github.com/lialan/xboxrecomp) toolkit. Both draw with Vulkan (macOS through the bundled MoltenVK). Bundled: SDL2, zstd (Windows), the Vulkan loader, MoltenVK and 7-Zip (macOS); their licences are in `licenses/`.
 
-Known issues: first-time pipeline compiles can cause short hitches the first time a scene is seen.
+## Tested on
+
+- **Windows 11**, AMD Ryzen 7 8845HS with Radeon 780M graphics, 1920×1080 fullscreen: a steady 60 fps at 1x, 1.5x and 2x internal resolution through chapter 1.
+- **macOS 27**, Apple M4 Pro: 57–60 fps at 1x, 1.5x and 2x.
+
+Known issue: the first time a scene is seen its shaders are compiled, which can cause short hitches (down to ~50 fps for a moment). They are cached, so later runs are smooth.
