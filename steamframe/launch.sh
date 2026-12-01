@@ -3,13 +3,12 @@
 # OpenXR through SteamVR -- the Quest version's VR (screen in front of you,
 # a handgun in your hand, its settings panel). launch-flat.sh: the flat game.
 #
-# The game folder (vc3.xbe + media/) is ~/work/vc3-game unless game-dir.txt
-# beside this script names another. Options: env.txt beside this script
+# The game folder (vc3.xbe + media/): see game.sh -- the first start imports
+# it from "Virtua Cop 3.squashfs" beside this script (or ~/Downloads). Options: env.txt beside this script
 # (NAME=value per line). Log of the last run: vc3.log beside this script.
 HERE=$(cd "$(dirname "$0")" && pwd)
-GAME_DIR=$HOME/work/vc3-game
-[ -f "$HERE/game-dir.txt" ] && GAME_DIR=$(cat "$HERE/game-dir.txt")
-[ -f "$GAME_DIR/vc3.xbe" ] || { echo "no vc3.xbe in $GAME_DIR" >&2; exit 1; }
+# the game's folder, imported from "Virtua Cop 3.squashfs" the first time
+. "$HERE/game.sh" 2>>"$HERE/import.log"
 
 # the OpenXR loader (and its jsoncpp) beside the game: SteamOS has none
 export LD_LIBRARY_PATH="$HERE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

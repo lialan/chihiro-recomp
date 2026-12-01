@@ -4,8 +4,8 @@
 #
 #   ./launch.sh            # add it to Steam as a non-Steam game to start it
 #
-# The game folder (vc3.xbe + media/) is ~/work/vc3-game unless game-dir.txt
-# beside this script names another. Options: env.txt beside this script
+# The game folder (vc3.xbe + media/): see game.sh -- the first start imports
+# it from "Virtua Cop 3.squashfs" beside this script (or ~/Downloads). Options: env.txt beside this script
 # (NAME=value per line, e.g. VC3_SCALE=2, VC3_ASPECT=16:9, VC3_FPS=120).
 # Log of the last run: vc3.log beside this script.
 #
@@ -16,9 +16,8 @@
 # Mouse/keyboard also work: mouse aims, left fires, right reloads, middle =
 #   CHANGE, Space = pedal, 5 = coin, 1 = start, F2 test, F10 60/120 fps.
 HERE=$(cd "$(dirname "$0")" && pwd)
-GAME_DIR=$HOME/work/vc3-game
-[ -f "$HERE/game-dir.txt" ] && GAME_DIR=$(cat "$HERE/game-dir.txt")
-[ -f "$GAME_DIR/vc3.xbe" ] || { echo "no vc3.xbe in $GAME_DIR" >&2; exit 1; }
+# the game's folder, imported from "Virtua Cop 3.squashfs" the first time
+. "$HERE/game.sh" 2>>"$HERE/import.log"
 
 export VC3_SOUND=1 RECOMP_FULLSCREEN=1
 # SteamOS: SDL's PulseAudio backend never finishes opening (the game sat on

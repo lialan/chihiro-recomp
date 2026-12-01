@@ -468,7 +468,13 @@ extern void xbox_FramebufferWindowSetTitleUtf8(const char *name);
 extern void xbox_FramebufferWindowSetStatus(const char *status);
 extern void vc3_menu_install(void);          /* src/macos_menu.m, win_menu.c */
 
-#if (defined(VC3_MACOS_MENU) || defined(VC3_WIN_MENU)) && defined(CHIHIRO_RENDERER_VULKAN)
+/* Desktop builds with the SDL window (macOS, Windows, Linux flat): the
+ * game's name in its title bar, and the first launch's shader progress. */
+#if !defined(__ANDROID__) && !defined(CHIHIRO_XR_DESKTOP)
+#define CH_SDL_TITLE 1
+#endif
+
+#if defined(CH_SDL_TITLE) && defined(CHIHIRO_RENDERER_VULKAN)
 #include "gpu/vulkan/vk_target.h"
 /* The title bar while a first launch builds the shaders, then the stats. */
 static void precompile_progress(unsigned done, size_t total)
@@ -799,6 +805,8 @@ int main(int argc, char **argv)
     vc3_display_init();
 #if defined(VC3_MACOS_MENU) || defined(VC3_WIN_MENU)
     xbox_HostWindowOnOpen(vc3_menu_install);
+#endif
+#if defined(CH_SDL_TITLE)
     /* The window says the game's name, not the XBE certificate's. */
     xbox_FramebufferWindowSetTitleUtf8(gp->title);
 #if defined(CHIHIRO_RENDERER_VULKAN)
