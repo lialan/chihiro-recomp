@@ -2333,7 +2333,7 @@ typedef struct {
 extern const unsigned char ch_vk_packaged_recipes[],ch_vk_packaged_recipes_end[];
 #define RECIPE_MAGIC 0x50524b56u   /* "VKRP" */
 #define RECIPE_VERSION ((uint32_t)sizeof(Recipe)*16u+1u)
-#define RECIPE_THREADS 8
+#define RECIPE_THREADS 16
 static struct {
     pthread_mutex_t lock;
     FILE *file;
@@ -2460,17 +2460,23 @@ VkResult ch_vk_target_recipes_start(VkDevice device,VkPipelineCache cache,const 
 /* Until the precompile started by ch_vk_target_recipes_start is done: the
  * game starts with every recorded and packaged pipeline built, so play never
  * compiles one it has been seen to use. Returns how many were built. */
+void (*ch_vk_target_recipes_progress)(unsigned done,size_t total);
 unsigned ch_vk_target_recipes_wait(void) {
     const struct timespec tick={0,5*1000*1000};
-    uint64_t start=time_ns(),last=start;
+    uint64_t start=time_ns(),last=start,shown=0;
     while(atomic_load(&s_recipes.done)<s_recipes.threads_n) {
         nanosleep(&tick,NULL);
+        if(ch_vk_target_recipes_progress && time_ns()-shown>250000000ull) {
+            shown=time_ns();
+            ch_vk_target_recipes_progress(atomic_load(&s_recipes.built)+atomic_load(&s_recipes.failed),s_recipes.count);
+        }
         if(time_ns()-last>2000000000ull) {
             last=time_ns();
             fprintf(stderr,"[Vulkan pipelines] precompiling before the game starts: %u of %zu\n",
                 atomic_load(&s_recipes.built)+atomic_load(&s_recipes.failed),s_recipes.count);
         }
     }
+    if(ch_vk_target_recipes_progress) ch_vk_target_recipes_progress(0,0);   /* done */
     if(s_recipes.threads_n)
         fprintf(stderr,"[Vulkan pipelines] the game waited %.0f ms for the precompile\n",(time_ns()-start)/1e6);
     return atomic_load(&s_recipes.built);

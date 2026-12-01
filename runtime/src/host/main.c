@@ -465,7 +465,23 @@ extern int xbox_HostWindowMain(int (*guest_main)(void));
 extern int vc3_quest_run(int (*guest_main)(void));   /* src/android/quest_host.c */
 extern void xbox_HostWindowOnOpen(void (*fn)(void));
 extern void xbox_FramebufferWindowSetTitleUtf8(const char *name);
+extern void xbox_FramebufferWindowSetStatus(const char *status);
 extern void vc3_menu_install(void);          /* src/macos_menu.m, win_menu.c */
+
+#if (defined(VC3_MACOS_MENU) || defined(VC3_WIN_MENU)) && defined(CHIHIRO_RENDERER_VULKAN)
+#include "gpu/vulkan/vk_target.h"
+/* The title bar while a first launch builds the shaders, then the stats. */
+static void precompile_progress(unsigned done, size_t total)
+{
+    char s[64];
+    if (!total) {
+        xbox_FramebufferWindowSetStatus(NULL);
+        return;
+    }
+    snprintf(s, sizeof s, "Preparing shaders %u%%", (unsigned)(done * 100ull / total));
+    xbox_FramebufferWindowSetStatus(s);
+}
+#endif
 
 static char s_game_dir[PATH_MAX], s_save_dir[PATH_MAX];
 static void *s_xbe;
@@ -785,6 +801,10 @@ int main(int argc, char **argv)
     xbox_HostWindowOnOpen(vc3_menu_install);
     /* The window says the game's name, not the XBE certificate's. */
     xbox_FramebufferWindowSetTitleUtf8(gp->title);
+#if defined(CHIHIRO_RENDERER_VULKAN)
+    /* A first launch waits for the shaders: say so where the FPS goes. */
+    ch_vk_target_recipes_progress = precompile_progress;
+#endif
 #endif
 
 #if defined(__ANDROID__) || defined(CHIHIRO_XR_DESKTOP)

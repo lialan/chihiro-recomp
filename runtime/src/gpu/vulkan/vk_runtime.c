@@ -23,6 +23,21 @@
 #include <stdatomic.h>
 #include <time.h>
 
+/* Threads for the pipeline precompile: all but one of the CPU's, at least 4.
+ * A first launch builds the whole game's pipelines while the player waits
+ * (about 100 s on a Radeon 780M on 4 threads). */
+static unsigned precompile_threads(void) {
+    long n;
+#if defined(_WIN32)
+    const char *e=getenv("NUMBER_OF_PROCESSORS");
+    n=e?atol(e):0;
+#else
+    n=sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+    if(n<5) return 4;
+    return n>17?16u:(unsigned)(n-1);
+}
+
 extern void xbox_FramebufferWindowPresentFrames(const void *const *,int,uint32_t,uint32_t,uint32_t,uint32_t);
 static ChVkBackendConfig host_config;
 static int has_host_config;
@@ -814,7 +829,7 @@ static VkResult attach(ChVkBackendConfig config)
                 }
 #endif
                 const char *e=getenv("CHIHIRO_VULKAN_PRECOMPILE_THREADS");
-                ch_vk_target_recipes_start(config.device,runtime.pipeline_cache,recipes,e?(unsigned)atoi(e):4u);
+                ch_vk_target_recipes_start(config.device,runtime.pipeline_cache,recipes,e?(unsigned)atoi(e):precompile_threads());
                 /* The game starts once they are all built (packaged ones
                  * too: a first launch compiles here, not in play).
                  * CHIHIRO_VULKAN_PRECOMPILE_WAIT=0: in the background. */

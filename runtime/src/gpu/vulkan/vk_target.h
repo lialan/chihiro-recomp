@@ -43,6 +43,9 @@ VkResult ch_vk_target_recipes_start(VkDevice device,VkPipelineCache cache,const 
 void ch_vk_target_recipes_stop(void);
 /* Block until ch_vk_target_recipes_start's precompile is done; how many it built. */
 unsigned ch_vk_target_recipes_wait(void);
+/* Called a few times a second while ch_vk_target_recipes_wait waits (done of
+ * total built), then once with total 0 when it returns. NULL: not called. */
+extern void (*ch_vk_target_recipes_progress)(unsigned done,size_t total);
 typedef struct {
     uint64_t pipeline_builds,pipeline_hits,pipeline_evictions,geometry_allocations;
     uint64_t batch_draws,batch_clears,batch_submissions,combined_depth_copies,combined_texture_copies,combined_depth_readbacks,direct_depth_readbacks,direct_color_readbacks,direct_paired_readbacks,combined_color_readbacks,queued_depth_uploads,queued_color_readbacks,ring_submissions;
