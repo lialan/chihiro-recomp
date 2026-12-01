@@ -88,6 +88,8 @@ static const ChihiroProfile k_vc3 = {
         .screen_w = 640.0f, .screen_h = 480.0f,
     },
     .gpu = {
+        /* the desktop starts at 16:9 (the Display menu still offers 4:3) */
+        .default_wide = 1,
         .hud_place = vc3_hud_place,
         .picture_min_w = 320,           /* the attract movie, menu backgrounds */
         .lazy_rt = 1,                   /* the scene copies into 80C28000, sampled only in E.S. mode */

@@ -39,6 +39,9 @@ static const ImportSpec k_specs[] = {
     { "HOTD3", L"House Of the Dead 3.squashfs",
       "5b24985d649b4ccf9e486d8de12bf4b6508fe88740c64c9bf472bed0667308c3",
       "89a0e7778002205c114a91bc1797291344b2afeea8b5c7d5085cce7e47dc71de" },
+    { "VC3", L"Virtua Cop 3.squashfs",
+      "34bdaf7234f488030584aa4d9f3e3c3241d5aeb17463f3ef090d4a0f40dcec4a",
+      "85fcc40d1653609d905906f15beb507057089d2be61eadc36fe369827580a7c8" },
 };
 
 static const ImportSpec *s_spec;
