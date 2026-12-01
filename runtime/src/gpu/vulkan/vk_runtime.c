@@ -669,6 +669,17 @@ static VkResult attach(ChVkBackendConfig config)
         size_t snapshot=(size_t)config.immersive_eye_width*2*config.immersive_eye_height*4*2;
         config.texture_cache_bytes=((size_t)128<<20)+12*snapshot;
     }
+#if !defined(__ANDROID__)
+    /* The desktop: HOTD3's chapter 1 ruins keep ~190 MiB of textures (some
+     * 1900 entries) live. At the 64 MiB / 2048 default every frame evicted
+     * what the next draw needed and uploaded it again -- 4,000-10,000
+     * uploads a second, ~930 ms of each second in texture work: 4 fps on a
+     * Radeon 780M, 11 on an M4 Pro. A desktop GPU has the memory. */
+    if(!budget && !config.immersive_view && !config.texture_cache_bytes)
+        config.texture_cache_bytes=(size_t)256<<20;
+    if(!entries && !config.immersive_view && !config.texture_cache_entries)
+        config.texture_cache_entries=4096;
+#endif
     fprintf(stderr,"[Vulkan] texture cache budget: %zuMiB\n",
         config.texture_cache_bytes?config.texture_cache_bytes>>20:(size_t)64);
     const char *pack=ch_env("VULKAN_GPU_DEPTH_PACK");
