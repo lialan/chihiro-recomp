@@ -28,13 +28,29 @@ APP="$OUT/$NAME.app"
 MVK="$(brew --prefix molten-vk)/lib/libMoltenVK.dylib"
 SEVENZ="$DEPS/bin/7zz"
 
+# Pipeline recipes harvested from play on this platform: packaged,
+# so a first launch compiles the game's pipelines right after the import,
+# before play, instead of hitching in play. CHIHIRO_VULKAN_PACKAGED_RECIPES
+# names a file; unset, every .recipes in games/<id>/pipeline-cache/macos/,
+# joined; empty: none. Per platform: a recipe names its depth format, which
+# differs (MoltenVK has no D24). (Made from the game's shaders: out of git.)
+if [ "${CHIHIRO_VULKAN_PACKAGED_RECIPES+x}" != x ]; then
+    CHIHIRO_VULKAN_PACKAGED_RECIPES=""
+    RECIPE_FILES=("$ROOT/games/$ID/pipeline-cache/macos/"*.recipes)
+    if [ -f "${RECIPE_FILES[0]}" ]; then
+        CHIHIRO_VULKAN_PACKAGED_RECIPES="$ROOT/games/$ID/pipeline-cache/macos/packaged.recipes.joined"
+        cat "${RECIPE_FILES[@]}" > "$CHIHIRO_VULKAN_PACKAGED_RECIPES"
+        echo "packaging $(($(wc -c < "$CHIHIRO_VULKAN_PACKAGED_RECIPES"))) bytes of pipeline recipes"
+    fi
+fi
 cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCHIHIRO_RENDERER=vulkan -DCHIHIRO_GAMES="$ID" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_OSX_ARCHITECTURES=arm64 \
     -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON \
     -DSDL2_DIR="$DEPS/lib/cmake/SDL2" \
     -DCHIHIRO_VULKAN_LIBRARY="$DEPS/lib/libvulkan.1.dylib" \
-    -DCHIHIRO_VULKAN_INCLUDE_DIR="$DEPS/include" >/dev/null
+    -DCHIHIRO_VULKAN_INCLUDE_DIR="$DEPS/include" \
+    -DCHIHIRO_VULKAN_PACKAGED_RECIPES="$CHIHIRO_VULKAN_PACKAGED_RECIPES" >/dev/null
 cmake --build "$BUILD" --target "$ID"
 
 rm -rf "$OUT"
@@ -100,6 +116,10 @@ if ! ok "$DIR"; then
 fi
 export VK_DRIVER_FILES="${VK_DRIVER_FILES:-$HERE/../Resources/vulkan/icd.d/MoltenVK_icd.json}"
 v="${PREFIX}_SOUND"; export "$v"="${!v:-1}"
+# The save folder main.c would pick, named: the runtime keeps its Vulkan
+# pipeline cache and recipes there only when it is given one (and then
+# precompiles the packaged recipes before play).
+v="${PREFIX}_SAVE_DIR"; export "$v"="${!v:-$HOME/Library/Application Support/$ID-recomp}"
 exec "$HERE/$ID-bin" "$DIR" > "$LOGS/$ID.log" 2>&1
 EOF
 chmod +x "$APP/Contents/MacOS/$NAME"
