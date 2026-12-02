@@ -169,10 +169,14 @@ cp "$(brew --prefix molten-vk)/LICENSE" "$OUT/licenses/MoltenVK-LICENSE.txt" 2>/
 curl -fsSL https://raw.githubusercontent.com/libsdl-org/SDL/release-2.32.10/LICENSE.txt -o "$OUT/licenses/SDL2-LICENSE.txt"
 curl -fsSL https://raw.githubusercontent.com/KhronosGroup/Vulkan-Loader/main/LICENSE.txt -o "$OUT/licenses/Vulkan-Loader-LICENSE.txt"
 cp "$DEPS/bin/7-Zip-License.txt" "$OUT/licenses/7-Zip-License.txt"
+if [ -n "${DISC_FILE:-}" ]; then   # squashfs-unpack: zstd's decoder; LZMA's is public domain
+    cp "$ZSTD_SRC/LICENSE" "$OUT/licenses/zstd-LICENSE.txt"
+fi
 cp "$ROOT/games/$ID/README-macos.txt" "$OUT/README.txt"
 
 # install_name_tool broke the signatures; sign ad hoc, inside out.
-codesign --force --sign - "$APP/Contents/Frameworks/"*.dylib "$APP/Contents/MacOS/7zz" "$APP/Contents/MacOS/$ID-bin"
+codesign --force --sign - "$APP/Contents/Frameworks/"*.dylib "$APP/Contents/MacOS/7zz" "$APP/Contents/MacOS/$ID-bin" \
+    ${DISC_FILE:+"$APP/Contents/MacOS/squashfs-unpack"}
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
