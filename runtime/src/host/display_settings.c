@@ -185,6 +185,8 @@ void vc3_display_init(void)
     n = v ? atoi(v) : 0;
     __atomic_store_n(&s_gun_border, n > 0 && n <= 10 ? n : 0, __ATOMIC_RELAXED);
 
+    vc3_switches_init();
+
     fprintf(stderr, "[VC3] display %d fps (game 60)%s, %dx%d internal, %s%s\n",
             vc3_fps_get(), vc3_fps_get() > 60 ? " motion-interpolated" : "",
             64 * vc3_scale10_get(), 48 * vc3_scale10_get(),
@@ -212,6 +214,63 @@ void vc3_gun_border_set(int percent)
     snprintf(buf, sizeof buf, "%d", percent);
     vc3_setting_put("gun_border=", buf);
     fprintf(stderr, "[VC3] light gun border %s\n", percent ? buf : "off");
+}
+
+static const struct {
+    const char *env, *key, *title;
+    int dflt;
+} k_sw[VC3_SW_COUNT] = {
+    [VC3_SW_AUTO_RELOAD] = { "AUTO_RELOAD", "auto_reload=", "Auto Reload (an empty gun reloads itself)", 0 },
+    [VC3_SW_LIGHTGUNS]   = { "LIGHTGUNS", "lightguns=", "Light Guns (two guns, two players)", 1 },
+    [VC3_SW_RECOIL]      = { "RECOIL", "recoil=", "Recoil and Rumble (GUN4IR, OpenFIRE, RS3, Blamcon)", 1 },
+    [VC3_SW_GUN_NETOUT]  = { "GUN_NETOUT", "gun_netout=", "MAME Outputs (Sinden, MAMEHooker, QMamehook)", 1 },
+    /* no env: the launchers' <prefix>_SOUND=1 is main.c's own gate */
+    [VC3_SW_SOUND]       = { NULL, "sound=", "Sound (from the next start)", 1 },
+};
+static int s_sw[VC3_SW_COUNT], s_sw_ready;
+
+void vc3_switches_init(void)
+{
+    int i;
+
+    if (s_sw_ready)
+        return;
+    for (i = 0; i < VC3_SW_COUNT; i++) {
+        const char *v = k_sw[i].env ? ch_env(k_sw[i].env) : NULL;
+        int on = k_sw[i].dflt;
+        if (!v || !*v)
+            v = vc3_setting_get(k_sw[i].key);
+        if (v && *v)
+            on = !(v[0] == '0' || !strcmp(v, "off"));
+        __atomic_store_n(&s_sw[i], on, __ATOMIC_RELAXED);
+        if (on != k_sw[i].dflt)
+            fprintf(stderr, "[VC3] %s%s\n", k_sw[i].key, on ? "1" : "0");
+    }
+    s_sw_ready = 1;
+}
+
+int vc3_switch_get(int sw)
+{
+    if (sw < 0 || sw >= VC3_SW_COUNT)
+        return 0;
+    if (!s_sw_ready)
+        vc3_switches_init();
+    return __atomic_load_n(&s_sw[sw], __ATOMIC_RELAXED);
+}
+
+void vc3_switch_set(int sw, int on)
+{
+    on = on != 0;
+    if (sw < 0 || sw >= VC3_SW_COUNT || on == vc3_switch_get(sw))
+        return;
+    __atomic_store_n(&s_sw[sw], on, __ATOMIC_RELAXED);
+    vc3_setting_put(k_sw[sw].key, on ? "1" : "0");
+    fprintf(stderr, "[VC3] %s%s\n", k_sw[sw].key, on ? "1" : "0");
+}
+
+const char *vc3_switch_title(int sw)
+{
+    return sw >= 0 && sw < VC3_SW_COUNT ? k_sw[sw].title : "";
 }
 
 void vc3_fps_set(int fps)

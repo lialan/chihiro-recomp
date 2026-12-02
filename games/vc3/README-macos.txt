@@ -41,9 +41,16 @@ Controls
   F2 / F1          test / service
   F11 / Alt+Enter  fullscreen
   F10              60 / 120 fps
-The menus (Display, Controls) set the aspect ratio (16:9 by default, 4:3
-available), internal resolution (1x 640x480, 1.5x, 2x, 3x, 4x), frame
-rate and key bindings; choices are saved in
+The menus set:
+  Display   the aspect ratio (16:9 by default, 4:3 available), internal
+            resolution (1x 640x480, 1.5x, 2x, 3x, 4x), frame rate and the
+            light gun border
+  Controls  Auto Reload (an empty gun reloads itself; off by default),
+            Recoil and Rumble, MAME Outputs, and key bindings
+  Arcade    Insert Coin (player 1 / 2), the Test button (the game's
+            operator menu: difficulty, lives, free play), the Service
+            button, and Sound (from the next start)
+Choices are saved in
 ~/Library/Application Support/VC3/settings.
 
 Light guns

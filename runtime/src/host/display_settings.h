@@ -40,6 +40,23 @@ void vc3_stereo_set(int on);
 int  vc3_gun_border_get(void);
 void vc3_gun_border_set(int percent);
 
+/* On/off switches: each <prefix>_<ENV> (those that have one), else "<key>"
+ * in the settings file, else its default. The menus set and save them and
+ * their readers look each time, so a change takes effect at once (Sound:
+ * at the next start, the audio device being chosen at startup). */
+enum {
+    VC3_SW_AUTO_RELOAD,     /* an empty gun reloads itself (host_input.c); off */
+    VC3_SW_LIGHTGUNS,       /* light guns read apart, each its player's; on */
+    VC3_SW_RECOIL,          /* recoil and rumble to serial guns (gun_feedback.c); on */
+    VC3_SW_GUN_NETOUT,      /* MAME network outputs (gun_feedback.c); on */
+    VC3_SW_SOUND,           /* sound (main.c), from the next start; on */
+    VC3_SW_COUNT
+};
+void        vc3_switches_init(void);    /* read them (vc3_display_init does) */
+int         vc3_switch_get(int sw);
+void        vc3_switch_set(int sw, int on);   /* and save it */
+const char *vc3_switch_title(int sw);         /* the menu item's */
+
 /* Any "<key>=" line of the settings file (key includes the '='). */
 const char *vc3_setting_get(const char *key);
 void vc3_setting_put(const char *key, const char *value);

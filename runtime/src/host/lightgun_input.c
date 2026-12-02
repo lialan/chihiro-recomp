@@ -61,10 +61,7 @@ int lg_assign_event(LgAssign *a, int device, int hint, int trigger)
 
 static int enabled(void)
 {
-    const char *v = ch_env("LIGHTGUNS");
-    if (!v || !*v)
-        v = vc3_setting_get("lightguns=");
-    return !(v && (v[0] == '0' || !strcmp(v, "off")));
+    return vc3_switch_get(VC3_SW_LIGHTGUNS);    /* <prefix>_LIGHTGUNS, lightguns= */
 }
 
 #define LG_MAX 8
@@ -239,11 +236,9 @@ void lightgun_start(void)
     const char *inj;
     HANDLE t;
 
-    if (started)
+    if (started || !enabled())  /* off: started when the menu turns it on */
         return;
     started = 1;
-    if (!enabled())
-        return;
     inj = ch_env("LIGHTGUN_INJECTED");
     s_injected = inj && inj[0] == '1';
     InitializeCriticalSection(&s_lock);
@@ -426,11 +421,9 @@ static void read_all(void)
 void lightgun_start(void)
 {
     static int started;
-    if (started)
+    if (started || !enabled())  /* off: started when the menu turns it on */
         return;
     started = 1;
-    if (!enabled())
-        return;
     lg_assign_init(&s_assign);
     s_on = 1;
     scan();

@@ -29,6 +29,7 @@
 #endif
 
 #include "gun_feedback.h"
+#include "display_settings.h"
 #include "chihiro/chihiro_profile.h"
 
 static int fails;
@@ -97,6 +98,26 @@ static void test_watch(void)
     g_mem[AM2] = 8;
     gun_watch_frame(&w, &k_spec, read8, &f);
     CHECK(!f.ev[0] && f.ev[1] == GUN_EV_RECOIL);
+}
+
+/* Auto reload: hold while empty, give up after the hold, retry later,
+ * forget it all once loaded or out of play. */
+static void test_auto_reload(void)
+{
+    GunAutoReload r = { 0, 0 };
+    const uint64_t H = GUN_AUTO_RELOAD_HOLD_MS, R = GUN_AUTO_RELOAD_RETRY_MS;
+
+    CHECK(!gun_auto_reload(&r, -1, 1000));                 /* not playing */
+    CHECK(!gun_auto_reload(&r, 6, 1000));                  /* loaded */
+    CHECK(gun_auto_reload(&r, 0, 1000));                   /* empty: hold */
+    CHECK(gun_auto_reload(&r, 0, 1000 + H - 1));
+    CHECK(!gun_auto_reload(&r, 6, 1000 + H - 1 + 16));     /* refilled: let go */
+    CHECK(gun_auto_reload(&r, 0, 5000));                   /* empty again: at once */
+    CHECK(!gun_auto_reload(&r, 0, 5000 + H));              /* not taken: give up */
+    CHECK(!gun_auto_reload(&r, 0, 5000 + H + R - 1));      /* ... for a while */
+    CHECK(gun_auto_reload(&r, 0, 5000 + H + R));           /* then again */
+    CHECK(!gun_auto_reload(&r, -1, 5000 + H + R + 16));    /* game over: reset */
+    CHECK(gun_auto_reload(&r, 0, 5000 + H + R + 32));      /* next game: no wait */
 }
 
 static void test_commands(void)
@@ -205,8 +226,37 @@ static void test_runtime(void)
     CHECK(strstr(net, "P1_Damaged = 1\r") != NULL);
     CHECK(strstr(net, "P1_Ammo = 5\r") != NULL);
     CHECK(strstr(net, "P1_Life = 2\r") != NULL);
+    CHECK(gun_feedback_ammo(0) == 5);              /* what auto reload reads */
+    CHECK(gun_feedback_ammo(1) == -1);             /* player 2 not playing */
     if (fails)
         printf("serial: %s\nnet: %s\n", serial, net);
+
+    /* The menu's switches, live: outputs off closes the client; recoil off
+     * hands the gun back (its end command); both back on reopen them. */
+    vc3_switch_set(VC3_SW_GUN_NETOUT, 0);
+    vc3_switch_set(VC3_SW_RECOIL, 0);
+    serial[0] = 0;
+    gun_feedback_frame(read8);
+    drain(master, serial, sizeof serial, 200);
+    CHECK(strstr(serial, "E\n") != NULL);
+    {
+        char b2[64];
+        ssize_t r;
+        int tries = 0;
+        do {
+            r = recv(cli, b2, sizeof b2, 0);
+        } while (r > 0 || (r < 0 && errno == EAGAIN && ++tries < 50 && usleep(10000) == 0));
+        CHECK(r == 0);                             /* closed by the server */
+    }
+    vc3_switch_set(VC3_SW_RECOIL, 1);
+    vc3_switch_set(VC3_SW_GUN_NETOUT, 1);
+    serial[0] = 0;
+    gun_feedback_frame(read8);
+    drain(master, serial, sizeof serial, 200);
+    CHECK(!strncmp(serial, "S6\n", 3));            /* the gun taken again */
+    close(cli);
+    cli = socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(connect(cli, (struct sockaddr *)&a, sizeof a) == 0);   /* the server again */
     close(cli);
     close(master);
     close(sfd);
@@ -215,6 +265,7 @@ static void test_runtime(void)
 int main(void)
 {
     test_watch();
+    test_auto_reload();
     test_commands();
     test_order();
     test_runtime();

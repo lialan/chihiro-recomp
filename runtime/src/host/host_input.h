@@ -33,4 +33,8 @@ void vc3_key_learn(int action);            /* next key press; Escape: none */
 int  vc3_key_learning(void);               /* the action waiting, or -1 */
 void vc3_key_defaults(void);
 
+/* A cabinet button pressed from the Arcade menu: held for about 0.2 s. */
+enum { VC3_PRESS_COIN1, VC3_PRESS_COIN2, VC3_PRESS_TEST, VC3_PRESS_SERVICE, VC3_PRESS_COUNT };
+void vc3_input_press(int what);
+
 #endif

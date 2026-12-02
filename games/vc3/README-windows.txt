@@ -41,9 +41,16 @@ Controls
   F2 / F1          test / service
   F11 / Alt+Enter  fullscreen
   F10              60 / 120 fps
-The window's menus (Display, Controls) set the internal resolution (1x
-640x480, 1.5x, 2x, 3x, 4x), the aspect ratio (16:9 by default, 4:3
-available), the frame rate, fullscreen and key bindings; the menu bar is
+The window's menus set:
+  Display   the internal resolution (1x 640x480, 1.5x, 2x, 3x, 4x), the
+            aspect ratio (16:9 by default, 4:3 available), the frame rate,
+            fullscreen and the light gun border
+  Controls  Auto Reload (an empty gun reloads itself; off by default),
+            Light Guns, Recoil and Rumble, MAME Outputs, and key bindings
+  Arcade    Insert Coin (player 1 / 2), the Test button (the game's
+            operator menu: difficulty, lives, free play), the Service
+            button, and Sound (from the next start)
+The menu bar is
 hidden in fullscreen (F11 to leave it). Choices are saved in
 %LOCALAPPDATA%\VC3\settings.
 
@@ -78,6 +85,8 @@ Settings (one name=value a line in %LOCALAPPDATA%\VC3\settings):
   gun_netout=0      no network outputs (gun_netout_port=8001: another port)
   lightguns=0       guns read as the mouse only (player 1)
   gun_border=2      the Sinden border, 2% of the height (0: none)
+  auto_reload=1     an empty gun reloads itself (Controls > Auto Reload)
+  sound=0           no sound, from the next start (Arcade > Sound)
 
 Files
 -----

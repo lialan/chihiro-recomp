@@ -74,7 +74,8 @@ name vcop3; P1_CtmRecoil, P1_Damaged, ... -- QMamehook reads them).
 Options in env.txt: VC3_GUN1_PORT=/dev/ttyACM0 (or off),
 VC3_GUN2_PORT, VC3_RECOIL=0, VC3_GUN_NETOUT=0,
 VC3_LIGHTGUNS=0, VC3_GUN_BORDER=2 (the white border Sinden guns
-need, 2% of the height).
+need, 2% of the height), VC3_AUTO_RELOAD=1 (an empty gun reloads
+itself).
 
 Files
 -----

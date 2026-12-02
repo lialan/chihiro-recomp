@@ -769,6 +769,26 @@ static void gun_reading(int player, double ux, double uy, uint16_t *ox, uint16_t
     *oy = (uint16_t)(by * 256.0);
 }
 
+static GunAutoReload s_auto_reload[2];  /* each player's (gun_feedback.h) */
+
+/* The Arcade menu's buttons: polls each is still held (host_input.h). */
+static int s_press[VC3_PRESS_COUNT];
+
+void vc3_input_press(int what)
+{
+    if (what >= 0 && what < VC3_PRESS_COUNT)
+        __atomic_store_n(&s_press[what], 12, __ATOMIC_RELAXED);    /* ~0.2 s */
+}
+
+static int pressed(int what)
+{
+    int n = __atomic_load_n(&s_press[what], __ATOMIC_RELAXED);
+    if (n <= 0)
+        return 0;
+    __atomic_store_n(&s_press[what], n - 1, __ATOMIC_RELAXED);
+    return 1;
+}
+
 /* Fill the board's input snapshot. Coins are edge-triggered: one per press. */
 void host_input_poll(chihiro_input_t *in)
 {
@@ -778,7 +798,7 @@ void host_input_poll(chihiro_input_t *in)
     int mx = 0, my = 0, i;
     uint32_t t;
     double ux, uy, wx;
-    int fire, reload, coin[2];
+    int fire, reload, coin[2], press[VC3_PRESS_COUNT];
     LightGun gun[2];
     int have_gun[2];
 
@@ -792,9 +812,6 @@ void host_input_poll(chihiro_input_t *in)
         if(s_auto_flip_clock)
             fprintf(stderr,"[INPUT] script clock: executor flips at 60 Hz (origin %llu)\n",(unsigned long long)s_flip0);
         SDL_AddEventWatch(input_watch, NULL);
-#if VC3_HOST_GAMEPAD
-        lightgun_start();               /* the flat desktop game: light guns, each its player's */
-#endif
 #if VC3_HOST_GAMEPAD
         /* Pads already connected arrive as SDL_CONTROLLERDEVICEADDED.
          * Under gamescope the window need not hold the focus SDL looks
@@ -823,6 +840,8 @@ void host_input_poll(chihiro_input_t *in)
     t = s_auto_flip_clock ? (uint32_t)((nv2a_backend_flip_count()-s_flip0)*1000/60) : (uint32_t)(now_ms() - s_t0);
 
     memset(in, 0, sizeof(*in));
+    for (i = 0; i < VC3_PRESS_COUNT; i++)
+        press[i] = pressed(i);
     k = (const Uint8 *)s_keys;
     buttons = s_buttons;
     mx = s_mx;
@@ -830,8 +849,14 @@ void host_input_poll(chihiro_input_t *in)
     /* Light guns, each its player's (lightgun_input.h). Each also moves the
      * one cursor and clicks as the mouse, so with a gun there the mouse is
      * not read: every gun's own position and buttons instead. */
-    have_gun[0] = lightgun_get(0, &gun[0]);
-    have_gun[1] = lightgun_get(1, &gun[1]);
+    have_gun[0] = have_gun[1] = 0;
+    if (vc3_switch_get(VC3_SW_LIGHTGUNS)) {    /* the Controls menu's Light Guns */
+#if VC3_HOST_GAMEPAD
+        lightgun_start();               /* the flat desktop game: light guns, each its player's */
+#endif
+        have_gun[0] = lightgun_get(0, &gun[0]);
+        have_gun[1] = lightgun_get(1, &gun[1]);
+    }
     if (have_gun[0] || have_gun[1]) {
         buttons = 0;
         mx = my = -1;
@@ -935,9 +960,9 @@ void host_input_poll(chihiro_input_t *in)
                                          aimed ? (int)lround((0.5 - uy) * 480.0) : 0);
     }
 
-    in->test = bound(k, VC3_KEY_TEST) || auto_held("test", t)
+    in->test = bound(k, VC3_KEY_TEST) || auto_held("test", t) || press[VC3_PRESS_TEST]
         || (s_vr_on && (s_vr_buttons & VC3_VR_TEST));
-    if (bound(k, VC3_KEY_SERVICE) || auto_held("service", t)
+    if (bound(k, VC3_KEY_SERVICE) || auto_held("service", t) || press[VC3_PRESS_SERVICE]
         || (s_vr_on && (s_vr_buttons & VC3_VR_SERVICE)))
         in->player[0] |= JVS_SW_SERVICE;
     if (bound(k, VC3_KEY_START1) || auto_held("start", t)
@@ -948,10 +973,15 @@ void host_input_poll(chihiro_input_t *in)
     /* A reload is the gun pointed away, then the trigger: the trigger only
      * goes down once the gun has been off the screen for 100 ms, as a player
      * points away before pulling. Pressed in the same frame, VC3 takes it
-     * for a shot at the last on-screen position and keeps asking to reload. */
+     * for a shot at the last on-screen position and keeps asking to reload.
+     * Auto reload (Controls menu): an empty gun does that by itself, read
+     * from the game's ammo count (gun_feedback.c). */
     {
         static uint64_t reload_since;
         uint64_t now = now_ms();
+        if (gun_auto_reload(&s_auto_reload[0],
+                            vc3_switch_get(VC3_SW_AUTO_RELOAD) ? gun_feedback_ammo(0) : -1, now))
+            reload = 1;
         if (reload) {
             if (!reload_since)
                 reload_since = now;
@@ -1048,6 +1078,9 @@ void host_input_poll(chihiro_input_t *in)
             if (gun[1].buttons & LG_MIDDLE)
                 in->player[1] |= chihiro_profile()->jvs.change;
         }
+        if (gun_auto_reload(&s_auto_reload[1],
+                            vc3_switch_get(VC3_SW_AUTO_RELOAD) ? gun_feedback_ammo(1) : -1, now))
+            reload2 = 1;
         if (reload2) {                  /* pointed away first, as for player 1 */
             if (!reload2_since)
                 reload2_since = now;
@@ -1066,9 +1099,9 @@ void host_input_poll(chihiro_input_t *in)
             in->analog[2] = in->analog[3] = 0xFFFF;
     }
 
-    coin[0] = bound(k, VC3_KEY_COIN1) || auto_held("coin", t)
+    coin[0] = bound(k, VC3_KEY_COIN1) || auto_held("coin", t) || press[VC3_PRESS_COIN1]
         || (s_vr_on && (s_vr_buttons & VC3_VR_COIN));
-    coin[1] = bound(k, VC3_KEY_COIN2) || auto_held("coin2", t);
+    coin[1] = bound(k, VC3_KEY_COIN2) || auto_held("coin2", t) || press[VC3_PRESS_COIN2];
     for (i = 0; i < 2; i++) {
         if (coin[i] && !coin_was[i])
             chihiro_coin_insert(i);

@@ -659,8 +659,11 @@ int main(int argc, char **argv)
     mkdirs(save_dir);
 
     /* Silent by default: SDL's dummy driver consumes the mix without playing
-     * it. VC3_SOUND=1 plays it; RECOMP_AUDIO_WAV captures it either way. */
-    if (!ch_env("SOUND") || strcmp(ch_env("SOUND"), "1") != 0)
+     * it. VC3_SOUND=1 plays it (the release launchers set it), unless the
+     * Arcade menu's Sound is off ("sound=0"); RECOMP_AUDIO_WAV captures it
+     * either way. */
+    if (!ch_env("SOUND") || strcmp(ch_env("SOUND"), "1") != 0
+        || !vc3_switch_get(VC3_SW_SOUND))
         setenv("SDL_AUDIODRIVER", "dummy", 1);
     /* The emulated MCPX APU: without it the game has no sound at all. With
      * it, VC3 starts the APU itself and mixes music and effects (measured:

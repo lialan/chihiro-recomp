@@ -40,6 +40,8 @@ enum {
     ID_RATE_TOGGLE = 1400,
     ID_FULLSCREEN = 1401,
     ID_GUN_BORDER = 1402,
+    ID_SWITCH = 1700,       /* + VC3_SW_* */
+    ID_PRESS = 1800,        /* + VC3_PRESS_* */
     ID_KEY = 1500,          /* + action */
     ID_KEY_DEFAULTS = 1600,
 };
@@ -48,7 +50,7 @@ static const int k_tenths[] = { 10, 15, 20, 30, 40 };
 static const int k_rates[] = { 60, 120 };
 
 static HWND s_hwnd;
-static HMENU s_bar, s_controls, s_display;
+static HMENU s_bar, s_controls, s_display, s_arcade;
 static WNDPROC s_old_proc;
 static int s_bar_shown;
 
@@ -96,6 +98,9 @@ static void refresh(void)
         check(s_display, ID_RATE + k_rates[i], vc3_fps_get() == k_rates[i]);
     check(s_display, ID_FULLSCREEN, fullscreen());
     check(s_display, ID_GUN_BORDER, vc3_gun_border_get() > 0);
+    for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_GUN_NETOUT; i++)
+        check(s_controls, ID_SWITCH + i, vc3_switch_get(i));
+    check(s_arcade, ID_SWITCH + VC3_SW_SOUND, vc3_switch_get(VC3_SW_SOUND));
     {
         const char *k = vc3_key_name(VC3_KEY_FPS);
         snprintf(t, sizeof t, *k ? "Toggle 60/120 fps\t%s" : "Toggle 60/120 fps", k);
@@ -133,6 +138,10 @@ static void command(UINT id)
         vc3_fps_toggle();
     else if (id == ID_GUN_BORDER)
         vc3_gun_border_set(vc3_gun_border_get() > 0 ? 0 : 2);
+    else if (id >= ID_SWITCH && id < ID_SWITCH + VC3_SW_COUNT)
+        vc3_switch_set((int)(id - ID_SWITCH), !vc3_switch_get((int)(id - ID_SWITCH)));
+    else if (id >= ID_PRESS && id < ID_PRESS + VC3_PRESS_COUNT)
+        vc3_input_press((int)(id - ID_PRESS));
     else if (id == ID_FULLSCREEN) {
         SDL_Window *w = sdl_window();
         if (w)
@@ -212,20 +221,34 @@ void vc3_menu_install(void)
     AppendMenuW(s_controls, MF_STRING | MF_GRAYED, 0,
                 L"Mouse: aim; left button fires, right reloads");
     AppendMenuW(s_controls, MF_SEPARATOR, 0, NULL);
+    for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_GUN_NETOUT; i++)
+        wide_item(s_controls, ID_SWITCH + i, vc3_switch_title(i));
+    AppendMenuW(s_controls, MF_SEPARATOR, 0, NULL);
     for (i = 0; i < VC3_KEY_COUNT; i++)
         wide_item(s_controls, ID_KEY + i, vc3_key_action_name(i));
     AppendMenuW(s_controls, MF_SEPARATOR, 0, NULL);
     wide_item(s_controls, ID_KEY_DEFAULTS, "Reset Keys to Defaults");
 
+    s_arcade = CreatePopupMenu();
+    wide_item(s_arcade, ID_PRESS + VC3_PRESS_COIN1, "Insert Coin (Player 1)");
+    wide_item(s_arcade, ID_PRESS + VC3_PRESS_COIN2, "Insert Coin (Player 2)");
+    wide_item(s_arcade, ID_PRESS + VC3_PRESS_TEST, "Test Button (operator menu: difficulty, lives, free play)");
+    wide_item(s_arcade, ID_PRESS + VC3_PRESS_SERVICE, "Service Button");
+    AppendMenuW(s_arcade, MF_SEPARATOR, 0, NULL);
+    wide_item(s_arcade, ID_SWITCH + VC3_SW_SOUND, vc3_switch_title(VC3_SW_SOUND));
+
     s_bar = CreateMenu();
     AppendMenuW(s_bar, MF_POPUP, (UINT_PTR)s_display, L"Display");
     AppendMenuW(s_bar, MF_POPUP, (UINT_PTR)s_controls, L"Controls");
+    AppendMenuW(s_bar, MF_POPUP, (UINT_PTR)s_arcade, L"Arcade");
     refresh();
 
     s_old_proc = (WNDPROC)SetWindowLongPtrW(s_hwnd, GWLP_WNDPROC, (LONG_PTR)menu_proc);
     s_bar_shown = -1;
     sync_bar();
     fprintf(stderr, "[VC3] Display menu: Internal Resolution, Aspect Ratio,"
-            " Frame Rate, Fullscreen; Controls menu: key bindings\n");
+            " Frame Rate, Fullscreen, Light Gun Border; Controls menu: Auto Reload,"
+            " Light Guns, Recoil, MAME Outputs, key bindings; Arcade menu: coins,"
+            " Test, Service, Sound\n");
 }
 #endif /* _WIN32 */

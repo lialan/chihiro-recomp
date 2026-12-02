@@ -70,6 +70,24 @@ const char *gun_command(int proto, int cmd)
     return proto == GUN_PROTO_BLAMCON ? blamcon[cmd] : gun4ir[cmd];
 }
 
+int gun_auto_reload(GunAutoReload *r, int ammo, uint64_t now)
+{
+    if (ammo != 0) {                    /* loaded, or not playing */
+        r->since = r->retry = 0;
+        return 0;
+    }
+    if (r->retry && now < r->retry)
+        return 0;
+    r->retry = 0;
+    if (!r->since)
+        r->since = now;
+    if (now - r->since < GUN_AUTO_RELOAD_HOLD_MS)
+        return 1;
+    r->since = 0;                       /* not taken: try again in a while */
+    r->retry = now + GUN_AUTO_RELOAD_RETRY_MS;
+    return 0;
+}
+
 /* ---- the runtime's side ---- */
 
 static struct {
@@ -81,7 +99,9 @@ static struct {
     GunNetout *net;
     uint64_t off_recoil[GUN_PLAYERS], off_damage[GUN_PLAYERS];  /* ms the output goes 0; 0: is 0 */
     int lamps;                                                  /* last outputs byte, -1 */
-} s_fb;
+    int ammo[GUN_PLAYERS];                                      /* last read; -1 */
+    int serial_on, net_on;      /* what is open, against the switches (apply_switches) */
+} s_fb = { .ammo = { -1, -1 } };
 
 #define RECOIL_ON_MS 20
 #define DAMAGE_ON_MS 100
@@ -104,12 +124,6 @@ static const char *option(const char *env, const char *key)
     return v && *v ? v : vc3_setting_get(key);
 }
 
-static int option_on(const char *env, const char *key, int dflt)
-{
-    const char *v = option(env, key);
-    return v && *v ? !(v[0] == '0' || !strcmp(v, "off")) : dflt;
-}
-
 static void send_all(int player, int cmd)
 {
     if (s_fb.port[player] && !gun_port_write(s_fb.port[player], gun_command(s_fb.proto[player], cmd))) {
@@ -119,7 +133,7 @@ static void send_all(int player, int cmd)
     }
 }
 
-static void shutdown_feedback(void)
+static void close_ports(void)
 {
     int p;
     for (p = 0; p < GUN_PLAYERS; p++)
@@ -128,10 +142,20 @@ static void shutdown_feedback(void)
             gun_port_close(s_fb.port[p]);
             s_fb.port[p] = NULL;
         }
+}
+
+static void close_net(void)
+{
     if (s_fb.net) {
         gun_netout_stop(s_fb.net);
         s_fb.net = NULL;
     }
+}
+
+static void shutdown_feedback(void)
+{
+    close_ports();
+    close_net();
 }
 
 static void open_ports(void)
@@ -139,8 +163,6 @@ static void open_ports(void)
     GunFound found[GUN_PLAYERS * 2];
     int n = -1, p;
 
-    if (!option_on("RECOIL", "recoil=", 1))
-        return;
     for (p = 0; p < GUN_PLAYERS; p++) {
         char env[16], key[16], err[256];
         const char *v;
@@ -186,25 +208,57 @@ static void start(void)
     s_fb.ready = 1;
     s_fb.lamps = -1;
     s_fb.spec = &gp->feedback;
-#if defined(__ANDROID__)
-    s_fb.spec = NULL;           /* the Quest: no light guns (its controllers' own haptics) */
-    return;
-#endif
     if (!s_fb.spec->status[0])
         return;                 /* a game without feedback */
     gun_watch_reset(&s_fb.watch);
-    open_ports();
-    if (option_on("GUN_NETOUT", "gun_netout=", 1)) {
-        const char *v = option("GUN_NETOUT_PORT", "gun_netout_port=");
-        char err[256];
-        int port = v && *v ? atoi(v) : 8000;
-        s_fb.net = gun_netout_start(port, s_fb.spec->rom ? s_fb.spec->rom : gp->id, err, sizeof err);
-        if (s_fb.net)
-            fprintf(stderr, "[GUN] MAME network outputs on 127.0.0.1:%d\n", port);
-        else
-            fprintf(stderr, "[GUN] no network outputs: %s\n", err);
-    }
+#if defined(__ANDROID__)
+    return;                     /* the Quest: the ammo read (auto reload), no light guns */
+#endif
     atexit(shutdown_feedback);
+}
+
+static void open_net(void)
+{
+    const ChihiroProfile *gp = chihiro_profile();
+    const char *v = option("GUN_NETOUT_PORT", "gun_netout_port=");
+    char err[256];
+    int port = v && *v ? atoi(v) : 8000;
+
+    s_fb.net = gun_netout_start(port, s_fb.spec->rom ? s_fb.spec->rom : gp->id, err, sizeof err);
+    if (s_fb.net)
+        fprintf(stderr, "[GUN] MAME network outputs on 127.0.0.1:%d\n", port);
+    else
+        fprintf(stderr, "[GUN] no network outputs: %s\n", err);
+}
+
+/* The menu's switches (display_settings.h), on this thread: open what was
+ * turned on, close what was turned off. */
+static void apply_switches(void)
+{
+    int serial = vc3_switch_get(VC3_SW_RECOIL), net = vc3_switch_get(VC3_SW_GUN_NETOUT);
+
+#if defined(__ANDROID__)
+    return;                     /* the Quest: no light guns */
+#endif
+
+    if (serial != s_fb.serial_on) {
+        s_fb.serial_on = serial;
+        if (serial)
+            open_ports();
+        else {
+            close_ports();
+            fprintf(stderr, "[GUN] recoil off\n");
+        }
+    }
+    if (net != s_fb.net_on) {
+        s_fb.net_on = net;
+        if (net)
+            open_net();
+        else {
+            close_net();
+            fprintf(stderr, "[GUN] network outputs off\n");
+        }
+    }
 }
 
 void gun_feedback_frame(uint8_t (*read8)(uint32_t))
@@ -216,12 +270,14 @@ void gun_feedback_frame(uint8_t (*read8)(uint32_t))
         start();
     if (!s_fb.spec || !s_fb.spec->status[0])
         return;
+    apply_switches();
     gun_watch_frame(&s_fb.watch, s_fb.spec, read8, &f);
     if (s_fb.net)
         gun_netout_poll(s_fb.net);
     for (p = 0; p < GUN_PLAYERS; p++) {
         uint64_t now;
         char name[24];
+        __atomic_store_n(&s_fb.ammo[p], f.ammo[p], __ATOMIC_RELAXED);
         if (f.ev[p] & GUN_EV_RECOIL)
             send_all(p, GUN_CMD_SHOT);
         if (f.ev[p] & GUN_EV_DAMAGE)
@@ -250,6 +306,13 @@ void gun_feedback_frame(uint8_t (*read8)(uint32_t))
         snprintf(name, sizeof name, "P%d_Life", p + 1);
         gun_netout_set(s_fb.net, name, f.life[p] < 0 ? 0 : f.life[p]);
     }
+}
+
+int gun_feedback_ammo(int player)
+{
+    if (player < 0 || player >= GUN_PLAYERS)
+        return -1;
+    return __atomic_load_n(&s_fb.ammo[player], __ATOMIC_RELAXED);
 }
 
 void gun_feedback_outputs(const uint8_t *bytes, int n)

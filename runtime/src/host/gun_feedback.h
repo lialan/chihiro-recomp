@@ -54,10 +54,24 @@ void gun_watch_reset(GunWatch *w);
 void gun_watch_frame(GunWatch *w, const GunFeedbackSpec *s, uint8_t (*read8)(uint32_t),
                      GunFrame *out);
 
-/* ---- the runtime's calls (jvs.c) ---- */
+/* Auto reload (host_input.c): given a player's ammo (-1: not playing),
+ * whether to hold the gun's reload now. An empty gun holds it
+ * GUN_AUTO_RELOAD_HOLD_MS (the gun off the screen, then the trigger); still
+ * empty after, it waits GUN_AUTO_RELOAD_RETRY_MS before the next try (the
+ * game not taking a reload just then). */
+#define GUN_AUTO_RELOAD_HOLD_MS  250
+#define GUN_AUTO_RELOAD_RETRY_MS 1000
+typedef struct {
+    uint64_t since, retry;              /* ms; 0: not holding / no wait */
+} GunAutoReload;
+int gun_auto_reload(GunAutoReload *r, int ammo, uint64_t now_ms);
+
+/* ---- the runtime's calls (jvs.c, host_input.c) ---- */
 
 /* Once per JVS poll frame (switch read): reads the game, sends what changed. */
 void gun_feedback_frame(uint8_t (*read8)(uint32_t));
+/* The player's ammo as last read (-1: not playing, or a game without it). */
+int gun_feedback_ammo(int player);
 /* The JVS general outputs the game wrote (lamps). */
 void gun_feedback_outputs(const uint8_t *bytes, int n);
 
