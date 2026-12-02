@@ -88,4 +88,5 @@ cmake --build "$BUILD" --target "$GAME" --parallel "${JOBS:-8}"
     --game "$GAME" --name "${ENV_PREFIX}Recomp" --title "$TITLE" \
     --xbe "$XBE" --xbe-sha256 "$XBE_SHA256" --source-file "$SOURCE_FILE" \
     --source-sha256 "$SOURCE_SHA256" --prefix "$ENV_PREFIX" --version "$VERSION" \
+    ${DISC_FILE:+--disc-file "$DISC_FILE" --disc-sha256 "$DISC_SHA256"} \
     ${WIN64_LICENSES:+--license-dir "$WIN64_LICENSES"}

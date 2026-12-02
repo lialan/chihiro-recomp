@@ -22,7 +22,7 @@ Requirements: a Steam Frame (SteamOS) with SteamVR.
 Install and play
 ----------------
 1. Copy the VC3Recomp folder to the Frame, e.g. to ~/Games/VC3Recomp
-   (in Desktop Mode: unpack VC3Recomp-v0.1.1-SteamFrame.tar.gz there).
+   (in Desktop Mode: unpack VC3Recomp-v0.1.2-SteamFrame.tar.gz there).
 2. Put "Virtua Cop 3.squashfs" (or gdx-0003a.chd) in that folder (or in
    ~/Downloads).
 3. In Steam, "Add a Non-Steam Game" and choose launch.sh (VR); add

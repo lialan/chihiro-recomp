@@ -18,6 +18,8 @@ for a in ("root", "build", "deps"):
 for a in ("game", "name", "title", "xbe", "xbe-sha256", "source-file",
           "source-sha256", "prefix", "version"):
     p.add_argument("--" + a, required=True)
+p.add_argument("--disc-file", default="", help="the arcade disc the exe also takes (a CHD)")
+p.add_argument("--disc-sha256", default="")
 p.add_argument("--license-dir", type=Path, action="append", default=[],
                help="more share/licenses folders to look in (the toolchain's winpthreads)")
 args = p.parse_args()
@@ -83,7 +85,9 @@ exe_sha = sha256(out / f"{args.name}.exe")
     "title": args.title, "version": args.version,
     "revisions": {"chihiro-recomp": rev(args.root), "xboxrecomp": rev(tk)},
     "needs": {"file": args.source_file, "sha256": args.source_sha256,
-              "xbe": args.xbe, "xbe_sha256": args.xbe_sha256},
+              "xbe": args.xbe, "xbe_sha256": args.xbe_sha256,
+              **({"or_disc": args.disc_file, "disc_sha256": args.disc_sha256}
+                 if args.disc_file else {})},
     "data_dir": f"%LOCALAPPDATA%\\{args.prefix}",
     "exe": {"name": f"{args.name}.exe", "sha256": exe_sha, "imports": sorted(imports)},
 }, indent=2) + "\n")
