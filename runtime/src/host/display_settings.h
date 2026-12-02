@@ -34,6 +34,12 @@ void vc3_wide_set(int wide);
 int  vc3_stereo_get(void);
 void vc3_stereo_set(int on);
 
+/* The light gun border (Sinden): a white frame around the picture, its
+ * width in % of the picture's height (1..10; 0: none). <prefix>_GUN_BORDER,
+ * else "gun_border=" in the settings file; the Display menu sets 0 or 2. */
+int  vc3_gun_border_get(void);
+void vc3_gun_border_set(int percent);
+
 /* Any "<key>=" line of the settings file (key includes the '='). */
 const char *vc3_setting_get(const char *key);
 void vc3_setting_put(const char *key, const char *value);

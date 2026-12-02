@@ -139,7 +139,7 @@ static void open_ports(void)
     GunFound found[GUN_PLAYERS * 2];
     int n = -1, p;
 
-    if (!option_on("RECOIL", "recoil", 1))
+    if (!option_on("RECOIL", "recoil=", 1))
         return;
     for (p = 0; p < GUN_PLAYERS; p++) {
         char env[16], key[16], err[256];
@@ -148,7 +148,7 @@ static void open_ports(void)
         int proto = GUN_PROTO_GUN4IR;
 
         snprintf(env, sizeof env, "GUN%d_PORT", p + 1);
-        snprintf(key, sizeof key, "gun%d_port", p + 1);
+        snprintf(key, sizeof key, "gun%d_port=", p + 1);
         v = option(env, key);
         if (v && (!strcmp(v, "off") || !strcmp(v, "0")))
             continue;
@@ -194,8 +194,8 @@ static void start(void)
         return;                 /* a game without feedback */
     gun_watch_reset(&s_fb.watch);
     open_ports();
-    if (option_on("GUN_NETOUT", "gun_netout", 1)) {
-        const char *v = option("GUN_NETOUT_PORT", "gun_netout_port");
+    if (option_on("GUN_NETOUT", "gun_netout=", 1)) {
+        const char *v = option("GUN_NETOUT_PORT", "gun_netout_port=");
         char err[256];
         int port = v && *v ? atoi(v) : 8000;
         s_fb.net = gun_netout_start(port, s_fb.spec->rom ? s_fb.spec->rom : gp->id, err, sizeof err);

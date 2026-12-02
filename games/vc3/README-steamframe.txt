@@ -59,6 +59,23 @@ is CHANGE, Space the pedal, 5 coin, 1 start, F2 test, F10 60 / 120 fps,
 F11 fullscreen. The flat game is 16:9 by default with the HUD at the
 screen's edges; options go in env.txt (below).
 
+Light guns (flat game)
+----------------------
+Any light gun that works as a mouse aims and fires; pull the trigger off
+the screen (or press its right button) to reload. Two guns play two
+players, each read on its own through /dev/input (the user must be in the
+"input" group): a gun is the player it names (OpenFIRE, GUN4IR, Blamcon),
+else the next free player when its trigger is first pulled.
+
+Recoil and rumble follow the game itself (a shot fired, a hit taken):
+GUN4IR, OpenFIRE, Retro Shooter RS3 Reaper and Blamcon guns are found by
+USB; anything else through MAME network outputs on 127.0.0.1:8000 (game
+name vcop3; P1_CtmRecoil, P1_Damaged, ... -- QMamehook reads them).
+Options in env.txt: VC3_GUN1_PORT=/dev/ttyACM0 (or off),
+VC3_GUN2_PORT, VC3_RECOIL=0, VC3_GUN_NETOUT=0,
+VC3_LIGHTGUNS=0, VC3_GUN_BORDER=2 (the white border Sinden guns
+need, 2% of the height).
+
 Files
 -----
   Game (imported):  ~/.local/share/vc3/game

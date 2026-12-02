@@ -63,7 +63,7 @@ static int enabled(void)
 {
     const char *v = ch_env("LIGHTGUNS");
     if (!v || !*v)
-        v = vc3_setting_get("lightguns");
+        v = vc3_setting_get("lightguns=");
     return !(v && (v[0] == '0' || !strcmp(v, "off")));
 }
 

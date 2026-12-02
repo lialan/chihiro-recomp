@@ -549,6 +549,43 @@ static int interpolate(const void *rgba,uint32_t w,uint32_t h,const void **plane
     memcpy(interp.prev,rgba,bytes);interp.w=w;interp.h=h;interp.at=interp.presents;
     return made;
 }
+/* The light gun border (display_settings.h vc3_gun_border_get): a white
+ * frame at the edges of each shown frame, its width a percentage of the
+ * height, for a Sinden gun to find the screen by. Painted into the
+ * runtime's own copy (runtime.argb), never the frames it was made from. */
+extern int vc3_gun_border_get(void);
+static void gun_border_frames(const void **planes,int n,uint32_t w,uint32_t h,size_t count,int bgra)
+{
+    int pct=vc3_gun_border_get();
+    uint32_t b;
+    if(pct<=0 || !w || !h) return;
+    b=(uint32_t)(h*pct/100.0+0.5);
+    if(b<2) b=2;
+    if(b*2>=h || b*2>=w) return;
+    if(bgra) {                      /* the frames as they are: copy them first */
+        size_t need=count*4*(size_t)n;
+        if(need>runtime.capacity) {
+            void *p=realloc(runtime.argb,need);
+            if(!p) return;
+            runtime.argb=p;runtime.capacity=need;
+        }
+        for(int k=0;k<n;k++) {
+            memcpy(runtime.argb+count*(size_t)k,planes[k],count*4);
+            planes[k]=runtime.argb+count*(size_t)k;
+        }
+    }
+    for(int k=0;k<n;k++) {
+        uint32_t *px=(uint32_t *)planes[k];
+        for(uint32_t y=0;y<h;y++) {
+            uint32_t *row=px+(size_t)y*w;
+            if(y<b || y>=h-b) {
+                for(uint32_t x=0;x<w;x++) row[x]=0xFFFFFFFFu;
+            } else {
+                for(uint32_t x=0;x<b;x++) row[x]=row[w-1-x]=0xFFFFFFFFu;
+            }
+        }
+    }
+}
 static VkResult present_pixels(void *unused,const Nv2aSurface *surface,const void *rgba,size_t bytes,int bgra)
 {
     (void)unused;
@@ -586,6 +623,7 @@ static VkResult present_pixels(void *unused,const Nv2aSurface *surface,const voi
                 planes[k]=dst;
             }
         }
+        gun_border_frames(planes,n,surface->width,surface->height,count,bgra);
         xbox_FramebufferWindowPresentFrames(planes,n,surface->width,surface->height,surface->width*4,4);
     } else if(host_config.present_rgba) {
         VkResult result=host_config.present_rgba(host_config.render_context,surface,rgba,bytes);

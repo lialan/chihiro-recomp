@@ -4,11 +4,13 @@
  *   clang -Iruntime/src -Iruntime/src/host -Iexternal/xboxrecomp/include \
  *       -o /tmp/gun_feedback_test tests/gun_feedback_test.c \
  *       runtime/src/host/gun_feedback.c runtime/src/host/gun_serial.c \
- *       runtime/src/host/gun_netout.c [-lutil on Linux] && /tmp/gun_feedback_test
+ *       runtime/src/host/gun_netout.c runtime/src/host/display_settings.c \
+ *       [-lutil on Linux] && /tmp/gun_feedback_test
  *
  * The watcher against a made-up game's memory; the commands; the order
  * found guns take; then the runtime's path whole: a stub profile, a pty as
- * player 1's gun, a TCP client on the network outputs. */
+ * player 1's gun (named in the environment), a TCP client on the network
+ * outputs at the port the settings file names. */
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -50,8 +52,9 @@ static const GunFeedbackSpec k_spec = {
 
 static ChihiroProfile g_profile;
 const ChihiroProfile *chihiro_profile(void) { return &g_profile; }
+const ChihiroProfile *chihiro_game(void) { return &g_profile; }
 const char *ch_env(const char *name) { return getenv(name); }
-const char *vc3_setting_get(const char *key) { (void)key; return NULL; }
+const char *ch_env_prefix(void) { return "TEST"; }
 
 static void test_watch(void)
 {
@@ -147,8 +150,19 @@ static void test_runtime(void)
     }
     snprintf(port_s, sizeof port_s, "%d", port);
     setenv("GUN1_PORT", slave, 1);
-    setenv("GUN2_PORT", "off", 1);
-    setenv("GUN_NETOUT_PORT", port_s, 1);
+    {   /* the rest from a settings file, as the menus save it */
+        char dir[] = "/tmp/gunfb.XXXXXX", path[64];
+        FILE *f;
+        if (mkdtemp(dir)) {
+            setenv("CONFIG_DIR", dir, 1);
+            snprintf(path, sizeof path, "%s/settings", dir);
+            f = fopen(path, "w");
+            if (f) {
+                fprintf(f, "aspect=4:3\ngun2_port=off\ngun_netout_port=%s\nrecoil=1\n", port_s);
+                fclose(f);
+            }
+        }
+    }
     g_profile.id = "test";
     g_profile.feedback = k_spec;
     memset(g_mem, 0, sizeof g_mem);

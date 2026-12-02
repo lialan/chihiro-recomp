@@ -47,6 +47,38 @@ available), the frame rate, fullscreen and key bindings; the menu bar is
 hidden in fullscreen (F11 to leave it). Choices are saved in
 %LOCALAPPDATA%\VC3\settings.
 
+Light guns
+----------
+Any light gun that works as a mouse aims and fires; pull the trigger with
+the gun pointed off the screen (or press its right button) to reload. Two
+guns play two players: each gun is read on its own and is the player it
+names itself (OpenFIRE, GUN4IR and Blamcon guns say P1/P2), else the next
+free player when its trigger is first pulled. An ordinary mouse is never
+taken for a gun.
+
+Recoil and rumble follow the game itself -- a shot fired, a hit taken --
+not every trigger pull:
+  GUN4IR, OpenFIRE, Retro Shooter RS3 Reaper, Blamcon
+                   found by USB on their own; or name each gun's COM port
+                   (see the settings below)
+  Sinden (its software set to take recoil from MAME outputs), and any
+                   gun MAMEHooker, OutputHooker or QMamehook drives:
+                   through MAME network outputs on 127.0.0.1:8000: game
+                   name vcop3, outputs P1_CtmRecoil / P2_CtmRecoil (a
+                   shot), P1_Damaged / P2_Damaged (a hit), P1_Ammo,
+                   P1_Life, P1_LmpStart and the like
+Sinden guns find the screen by a white border: Display > Light Gun Border
+draws one around the picture (play in fullscreen).
+
+Settings (one name=value a line in %LOCALAPPDATA%\VC3\settings):
+  gun1_port=COM5    player 1's gun on COM5 (gun2_port: player 2's);
+                    blamcon:COM7 for a Blamcon; auto (the default) finds
+                    them; off: none
+  recoil=0          nothing to the serial guns
+  gun_netout=0      no network outputs (gun_netout_port=8001: another port)
+  lightguns=0       guns read as the mouse only (player 1)
+  gun_border=2      the Sinden border, 2% of the height (0: none)
+
 Files
 -----
   Game (imported):  %LOCALAPPDATA%\VC3\game

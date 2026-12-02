@@ -46,6 +46,13 @@ available), internal resolution (1x 640x480, 1.5x, 2x, 3x, 4x), frame
 rate and key bindings; choices are saved in
 ~/Library/Application Support/VC3/settings.
 
+Light guns
+----------
+A light gun that works as a mouse aims and fires for player 1 (two guns
+read apart are for Windows and Linux). Recoil works here too: name the
+gun's serial port in the settings file (gun1_port=/dev/cu.usbmodem...), or
+use MAME network outputs on 127.0.0.1:8000.
+
 Files
 -----
   Game (imported):  ~/Library/Application Support/vc3/game

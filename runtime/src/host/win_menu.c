@@ -39,6 +39,7 @@ enum {
     ID_RATE = 1200,         /* + fps (60, 120) */
     ID_RATE_TOGGLE = 1400,
     ID_FULLSCREEN = 1401,
+    ID_GUN_BORDER = 1402,
     ID_KEY = 1500,          /* + action */
     ID_KEY_DEFAULTS = 1600,
 };
@@ -94,6 +95,7 @@ static void refresh(void)
     for (i = 0; i < (int)(sizeof k_rates / sizeof k_rates[0]); i++)
         check(s_display, ID_RATE + k_rates[i], vc3_fps_get() == k_rates[i]);
     check(s_display, ID_FULLSCREEN, fullscreen());
+    check(s_display, ID_GUN_BORDER, vc3_gun_border_get() > 0);
     {
         const char *k = vc3_key_name(VC3_KEY_FPS);
         snprintf(t, sizeof t, *k ? "Toggle 60/120 fps\t%s" : "Toggle 60/120 fps", k);
@@ -129,6 +131,8 @@ static void command(UINT id)
         vc3_fps_set((int)(id - ID_RATE));
     else if (id == ID_RATE_TOGGLE)
         vc3_fps_toggle();
+    else if (id == ID_GUN_BORDER)
+        vc3_gun_border_set(vc3_gun_border_get() > 0 ? 0 : 2);
     else if (id == ID_FULLSCREEN) {
         SDL_Window *w = sdl_window();
         if (w)
@@ -202,6 +206,7 @@ void vc3_menu_install(void)
     AppendMenuW(s_display, MF_POPUP, (UINT_PTR)rates, L"Frame Rate");
     AppendMenuW(s_display, MF_SEPARATOR, 0, NULL);
     wide_item(s_display, ID_FULLSCREEN, "Fullscreen\tF11");
+    wide_item(s_display, ID_GUN_BORDER, "Light Gun Border (Sinden)");
 
     s_controls = CreatePopupMenu();
     AppendMenuW(s_controls, MF_STRING | MF_GRAYED, 0,

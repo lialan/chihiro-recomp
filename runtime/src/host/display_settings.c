@@ -43,6 +43,7 @@
 #include "chihiro/chihiro_profile.h"
 
 static int s_fps = 60, s_scale10 = 10, s_wide, s_stereo;   /* scale in tenths */
+static int s_gun_border;                                   /* % of the height; 0: none */
 
 static int fps_ok(int fps)
 {
@@ -180,6 +181,10 @@ void vc3_display_init(void)
 #endif
     __atomic_store_n(&s_stereo, n, __ATOMIC_RELAXED);
 
+    v = setting("GUN_BORDER", "gun_border=", &env);
+    n = v ? atoi(v) : 0;
+    __atomic_store_n(&s_gun_border, n > 0 && n <= 10 ? n : 0, __ATOMIC_RELAXED);
+
     fprintf(stderr, "[VC3] display %d fps (game 60)%s, %dx%d internal, %s%s\n",
             vc3_fps_get(), vc3_fps_get() > 60 ? " motion-interpolated" : "",
             64 * vc3_scale10_get(), 48 * vc3_scale10_get(),
@@ -189,6 +194,24 @@ void vc3_display_init(void)
 int vc3_fps_get(void)
 {
     return __atomic_load_n(&s_fps, __ATOMIC_RELAXED);
+}
+
+int vc3_gun_border_get(void)
+{
+    return __atomic_load_n(&s_gun_border, __ATOMIC_RELAXED);
+}
+
+void vc3_gun_border_set(int percent)
+{
+    char buf[8];
+
+    percent = percent > 0 && percent <= 10 ? percent : 0;
+    if (percent == vc3_gun_border_get())
+        return;
+    __atomic_store_n(&s_gun_border, percent, __ATOMIC_RELAXED);
+    snprintf(buf, sizeof buf, "%d", percent);
+    vc3_setting_put("gun_border=", buf);
+    fprintf(stderr, "[VC3] light gun border %s\n", percent ? buf : "off");
 }
 
 void vc3_fps_set(int fps)
