@@ -75,3 +75,13 @@ public-domain or MIT material goes in this folder.
   full text is at the end of the file.
 - **Used by:** `runtime/src/gpu/vulkan/vk_jpeg.c`, its JPEG decoder only, to
   decode `rifle/m700_color.jpg` and `shotgun/r870_color.jpg` at start-up.
+
+## lzma/ — LZMA decoder
+
+- **What:** the LZMA decoder of the LZMA SDK 26.02 by Igor Pavlov,
+  <https://www.7-zip.org/sdk.html>: `LzmaDec.c`, `LzmaDec.h` and the headers
+  they include (`7zTypes.h`, `Precomp.h`, `Compiler.h`), from `C/`, unmodified
+  (taken from the copy in MAME's `3rdparty/lzma`).
+- **Licence:** public domain (each file says so in its first lines).
+- **Used by:** `runtime/src/host/chd_import.c`, to read the arcade disc's
+  CHD hunks compressed with chdman's "cdlz" codec.

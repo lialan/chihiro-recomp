@@ -1,11 +1,13 @@
 /* squashfs-unpack <image> <folder>: the one file a player has (the
- * Batocera Chihiro repack) unpacked to a game folder, with the portable
- * reader the Windows import uses (squashfs_import.c). The Linux packages'
+ * Batocera Chihiro repack, or the arcade disc as a CHD) unpacked to a game
+ * folder, with the portable readers the Windows import uses
+ * (squashfs_import.c, chd_import.c). The Linux packages'
  * launchers run it on a first start; they check the file's and the XBE's
  * SHA-256 around it. The folder must not exist yet. Built with
  * SQUASHFS_UNPACK_NO_MAIN, only squashfs_unpack_file() (the Quest app's
  * import, runtime/src/xr/android_import.c). */
 #include "squashfs_import.h"
+#include "chd_import.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -81,7 +83,7 @@ int squashfs_unpack_file(const char *image, const char *folder, char *err, size_
     }
     SquashfsHost h = { &u, up_read, up_mkdir, up_create, up_write, up_close };
     err[0] = 0;
-    ok = squashfs_extract(&h, err, err_size);
+    ok = game_image_extract(&h, err, err_size);
     if (!ok && !err[0])
         snprintf(err, err_size, "could not unpack");
     close(u.fd);
@@ -94,7 +96,7 @@ int main(int argc, char **argv)
     char err[512] = "";
 
     if (argc != 3) {
-        fprintf(stderr, "usage: %s <image.squashfs> <new folder>\n", argv[0]);
+        fprintf(stderr, "usage: %s <image.squashfs | disc.chd> <new folder>\n", argv[0]);
         return 2;
     }
     if (!squashfs_unpack_file(argv[1], argv[2], err, sizeof err)) {

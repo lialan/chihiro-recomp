@@ -9,6 +9,11 @@ THE GAME ITSELF IS NOT INCLUDED. You need one file of your own:
     House Of the Dead 3.squashfs     (331,288,576 bytes)
     SHA-256 5b24985d649b4ccf9e486d8de12bf4b6508fe88740c64c9bf472bed0667308c3
 
+or the arcade disc itself (MAME's GD-ROM image of GDX-0001):
+
+    gdx-0001.chd                     (371,014,009 bytes)
+    SHA-256 8567fac3c6e24ba56a201d6cbb3c410f70d4b08a2aa69b98bf59a0845ba0bd48
+
 Requirements: a Mac with Apple Silicon (M1 or later), macOS 13 or later.
 
 Install and play
@@ -18,10 +23,10 @@ Install and play
    open System Settings > Privacy & Security, scroll down and click
    "Open Anyway" next to HOTD3Recomp, then open it again.
    (Or in Terminal: xattr -dr com.apple.quarantine /Applications/HOTD3Recomp.app)
-3. It asks for "House Of the Dead 3.squashfs": choose the file. It is
-   checked and unpacked once (a few seconds) into
+3. It asks for "House Of the Dead 3.squashfs" (or gdx-0001.chd): choose the
+   file. It is checked and unpacked once (a few seconds) into
    ~/Library/Application Support/hotd3/game; you can delete or move the
-   .squashfs afterwards. Later launches go straight to the game.
+   file afterwards. Later launches go straight to the game.
 
 Controls
 --------

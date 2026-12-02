@@ -14,7 +14,11 @@
 # The app's first launch asks for the one file game.conf names (SOURCE_FILE,
 # checked against SOURCE_SHA256), unpacks it with the bundled 7zz into
 # ~/Library/Application Support/<id>/game, checks the XBE (XBE_SHA256) and
-# plays. HOTD3_GAME_DIR (any <PREFIX>_GAME_DIR) still points it at a folder.
+# plays. A game with DISC_FILE also takes the arcade disc (a CHD, checked
+# against DISC_SHA256), unpacked by the bundled squashfs-unpack
+# (runtime/src/host/chd_import.c; zstd from the release in $ZSTD_SRC, default
+# ~/Downloads/VR/deps/zstd-1.5.7, as quest/build.sh fetches it).
+# HOTD3_GAME_DIR (any <PREFIX>_GAME_DIR) still points it at a folder.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ID="${1:?usage: $0 <id> <version>}"; VER="${2:?usage: $0 <id> <version>}"
@@ -27,6 +31,7 @@ OUT="$BUILD/dist"
 APP="$OUT/$NAME.app"
 MVK="$(brew --prefix molten-vk)/lib/libMoltenVK.dylib"
 SEVENZ="$DEPS/bin/7zz"
+ZSTD_SRC="${ZSTD_SRC:-$HOME/Downloads/VR/deps/zstd-1.5.7}"
 
 # Pipeline recipes harvested from play on this platform: packaged,
 # so a first launch compiles the game's pipelines right after the import,
@@ -60,6 +65,15 @@ cp "$BUILD/$ID" "$APP/Contents/MacOS/$ID-bin"
 cp "$DEPS/lib/libSDL2-2.0.0.dylib" "$DEPS/lib/libvulkan.1.dylib" "$MVK" \
    "$APP/Contents/Frameworks/"
 cp "$SEVENZ" "$APP/Contents/MacOS/7zz"
+if [ -n "${DISC_FILE:-}" ]; then
+    [ -f "$ZSTD_SRC/lib/decompress/zstd_decompress.c" ] || { echo "no zstd sources in $ZSTD_SRC" >&2; exit 1; }
+    clang -O2 -arch arm64 -mmacosx-version-min=13.0 -DZSTD_DISABLE_ASM=1 \
+        -I"$ROOT/runtime/src/host" -I"$ROOT/third_party/lzma" -I"$ZSTD_SRC/lib" \
+        -o "$APP/Contents/MacOS/squashfs-unpack" \
+        "$ROOT/runtime/src/host/squashfs_unpack.c" "$ROOT/runtime/src/host/squashfs_import.c" \
+        "$ROOT/runtime/src/host/chd_import.c" "$ROOT/third_party/lzma/LzmaDec.c" \
+        "$ZSTD_SRC"/lib/common/*.c "$ZSTD_SRC"/lib/decompress/*.c -lz
+fi
 chmod -R u+w "$APP/Contents"
 install_name_tool -id @rpath/libMoltenVK.dylib "$APP/Contents/Frameworks/libMoltenVK.dylib"
 for rp in $(otool -l "$APP/Contents/MacOS/$ID-bin" | awk '/LC_RPATH/ { getline; getline; print $2 }'); do
@@ -79,7 +93,8 @@ cat > "$APP/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json" <<'EOF'
 EOF
 
 # Nothing may still point into a build machine's prefixes.
-for f in "$APP/Contents/MacOS/$ID-bin" "$APP/Contents/MacOS/7zz" "$APP/Contents/Frameworks/"*.dylib; do
+for f in "$APP/Contents/MacOS/$ID-bin" "$APP/Contents/MacOS/7zz" "$APP/Contents/Frameworks/"*.dylib \
+         ${DISC_FILE:+"$APP/Contents/MacOS/squashfs-unpack"}; do
     if otool -L "$f" | tail -n +2 | grep -vE '^\s+(/usr/lib/|/System/|@rpath/)'; then
         echo "$f links outside the bundle" >&2; exit 1
     fi
@@ -91,6 +106,7 @@ cat > "$APP/Contents/MacOS/$NAME" <<EOF
 ID=$ID; PREFIX=$ENV_PREFIX; XBE=$XBE; TITLE="$TITLE"
 XBE_SHA256=$XBE_SHA256
 SOURCE_FILE="$SOURCE_FILE"; SOURCE_SHA256=$SOURCE_SHA256
+DISC_FILE="${DISC_FILE:-}"; DISC_SHA256=${DISC_SHA256:-}
 EOF
 cat >> "$APP/Contents/MacOS/$NAME" <<'EOF'
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -104,12 +120,16 @@ ok() { [ -n "$1" ] && [ -f "$1/$XBE" ]; }
 v="${PREFIX}_GAME_DIR"; DIR="${!v:-}"
 ok "$DIR" || DIR="$SUP/game"
 if ! ok "$DIR"; then
-    SRC="$(osascript -e "POSIX path of (choose file with prompt \"Choose your $SOURCE_FILE (only needed once)\")" 2>/dev/null)" || exit 0
-    [ "$(sha "$SRC")" = "$SOURCE_SHA256" ] || {
-        alert "That file is not the $SOURCE_FILE this release is made for (SHA-256 $SOURCE_SHA256)."; exit 1; }
+    WANT="$SOURCE_FILE"; [ -z "$DISC_FILE" ] || WANT="$SOURCE_FILE or $DISC_FILE"
+    SRC="$(osascript -e "POSIX path of (choose file with prompt \"Choose your $WANT (only needed once)\")" 2>/dev/null)" || exit 0
+    case "$(sha "$SRC")" in
+        "$SOURCE_SHA256") UNPACK=("$HERE/7zz" x -y -bd -o"$SUP/game.tmp" "$SRC") ;;
+        "${DISC_SHA256:-none}") UNPACK=("$HERE/squashfs-unpack" "$SRC" "$SUP/game.tmp") ;;
+        *) alert "That file is not the $WANT this release is made for (SHA-256 $SOURCE_SHA256${DISC_SHA256:+ or $DISC_SHA256})."; exit 1 ;;
+    esac
     osascript -e "display notification \"Unpacking the game (about 360 MB)...\" with title \"$TITLE\"" >/dev/null 2>&1
     rm -rf "$SUP/game.tmp"
-    "$HERE/7zz" x -y -bd -o"$SUP/game.tmp" "$SRC" > "$LOGS/import.log" 2>&1 \
+    "${UNPACK[@]}" > "$LOGS/import.log" 2>&1 \
         && [ "$(sha "$SUP/game.tmp/$XBE")" = "$XBE_SHA256" ] || {
         rm -rf "$SUP/game.tmp"; alert "Could not unpack $SOURCE_FILE (see $LOGS/import.log)."; exit 1; }
     rm -rf "$SUP/game"; mv "$SUP/game.tmp" "$SUP/game"; DIR="$SUP/game"

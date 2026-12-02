@@ -11,6 +11,11 @@ THE GAME ITSELF IS NOT INCLUDED. You need one file of your own:
     House Of the Dead 3.squashfs     (331,288,576 bytes)
     SHA-256 5b24985d649b4ccf9e486d8de12bf4b6508fe88740c64c9bf472bed0667308c3
 
+or the arcade disc itself (MAME's GD-ROM image of GDX-0001):
+
+    gdx-0001.chd                     (371,014,009 bytes)
+    SHA-256 8567fac3c6e24ba56a201d6cbb3c410f70d4b08a2aa69b98bf59a0845ba0bd48
+
 Requirements: Meta Quest 3 or 3S (Quest 2 and Pro also start it), in
 developer mode to install apps from outside the Store.
 
@@ -19,7 +24,8 @@ Install and play
 1. Install HouseOfTheDead3VR.apk: drag it onto SideQuest with the headset
    connected, or run
        adb install -r HouseOfTheDead3VR.apk
-2. Copy "House Of the Dead 3.squashfs" to the headset's Download folder:
+2. Copy "House Of the Dead 3.squashfs" (or gdx-0001.chd) to the headset's
+   Download folder:
    connect the headset to a computer over USB, allow access to its files
    when the headset asks, and copy the file to Quest 3 > Internal shared
    storage > Download (on a Mac, use Android File Transfer or OpenMTP; or
@@ -29,8 +35,8 @@ Install and play
 4. The first time, it opens the "All files access" setting: allow it for
    House of the Dead III VR, then start the app again. It checks the file
    and unpacks it once into the app's own folder (about 360 MB, a few
-   seconds); the game then starts. You can delete the .squashfs from
-   Download afterwards. Later starts go straight to the game.
+   seconds); the game then starts. You can delete the file from Download
+   afterwards. Later starts go straight to the game.
 If the file is missing or not the right one, the app says so and closes;
 Android/data/org.hotd3recomp.vr/files/HOW-TO-ADD-THE-GAME.txt (on the
 headset's storage) says why.
@@ -64,7 +70,7 @@ Files (on the headset)
   Options:          env.txt in that folder, NAME=value per line
                     (e.g. HOTD3_SOUND=0)
 To import again, uninstall the app (or delete hod3xb.xbe in that folder)
-and start it with the .squashfs in Download. A game folder copied by hand
+and start it with the .squashfs (or the .chd) in Download. A game folder copied by hand
 (hod3xb.xbe, FS/ and MVI/ in /sdcard/HouseOfTheDead3) works too.
 
 Source: https://github.com/lialan/chihiro-recomp  (games/hotd3, quest/)

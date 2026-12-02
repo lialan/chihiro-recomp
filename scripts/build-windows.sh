@@ -57,7 +57,7 @@ if [ "$LIFT" = 1 ]; then
     "$ROOT/scripts/lift.sh" "$GAME"
 fi
 # The import's hashes are compiled in (win_import.c): they must be game.conf's.
-for h in "$SOURCE_SHA256" "$XBE_SHA256"; do
+for h in "$SOURCE_SHA256" "$XBE_SHA256" ${DISC_SHA256:+"$DISC_SHA256"}; do
     grep -q "$h" "$ROOT/runtime/src/host/win_import.c" \
         || die "runtime/src/host/win_import.c does not have game.conf's hash $h"
 done

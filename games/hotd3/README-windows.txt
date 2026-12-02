@@ -9,6 +9,11 @@ THE GAME ITSELF IS NOT INCLUDED. You need one file of your own:
     House Of the Dead 3.squashfs     (331,288,576 bytes)
     SHA-256 5b24985d649b4ccf9e486d8de12bf4b6508fe88740c64c9bf472bed0667308c3
 
+or the arcade disc itself (MAME's GD-ROM image of GDX-0001):
+
+    gdx-0001.chd                     (371,014,009 bytes)
+    SHA-256 8567fac3c6e24ba56a201d6cbb3c410f70d4b08a2aa69b98bf59a0845ba0bd48
+
 Requirements: Windows 10 or 11, 64-bit, and a graphics card with a Vulkan
 driver (any recent NVIDIA, AMD or Intel driver has one).
 
@@ -18,10 +23,10 @@ Install and play
    other files needed).
 2. Run HOTD3Recomp.exe. If Windows SmartScreen warns about an unrecognised
    app, click "More info", then "Run anyway".
-3. It asks for "House Of the Dead 3.squashfs": choose the file (or drag the
-   file onto HOTD3Recomp.exe). It is checked and unpacked once into
-   %LOCALAPPDATA%\HOTD3\game (about 360 MB); you can delete or move the
-   .squashfs afterwards. Later starts go straight to the game.
+3. It asks for "House Of the Dead 3.squashfs" (or gdx-0001.chd): choose the
+   file (or drag the file onto HOTD3Recomp.exe). It is checked and unpacked
+   once into %LOCALAPPDATA%\HOTD3\game (about 360 MB); you can delete or
+   move the file afterwards. Later starts go straight to the game.
 
 Controls
 --------
@@ -45,8 +50,8 @@ Files
   Saves:            %LOCALAPPDATA%\HOTD3\save
   Settings:         %LOCALAPPDATA%\HOTD3\settings
   Log (last run):   %LOCALAPPDATA%\HOTD3\hotd3.log
-To import again, delete the "game" folder, or drag the .squashfs onto
-HOTD3Recomp.exe.
+To import again, delete the "game" folder, or drag the .squashfs (or the
+.chd) onto HOTD3Recomp.exe.
 
 Source: https://github.com/lialan/chihiro-recomp  (games/hotd3)
 Third-party licences (SDL2, zstd, zlib, winpthreads, xboxrecomp, the 3D

@@ -116,15 +116,15 @@ public abstract class ChihiroActivity extends SDLActivity {
         if (importFrom != null)
             return null;
         if (!Environment.isExternalStorageManager()) {
-            msg = "Allow " + app + " to access all files (to read your \"" + game.sourceFile
-                + "\" in the headset's Download folder), then start it again.";
+            msg = "Allow " + app + " to access all files (to read your " + game.wanted()
+                + " in the headset's Download folder), then start it again.";
             askForFileAccess();
         } else {
             importFrom = game.findSource(download, shared, sdcard);
             if (importFrom != null)
                 return null;
-            msg = "Copy your \"" + game.sourceFile + "\" (SHA-256 " + game.sourceSha256
-                + ") into the headset's Download folder, then start " + app + " again.";
+            msg = "Copy your " + game.wanted()
+                + " into the headset's Download folder, then start " + app + " again.";
         }
         writeHelp(own, msg);
         Log.e(TAG, msg);
@@ -161,12 +161,16 @@ public abstract class ChihiroActivity extends SDLActivity {
             app + " needs your own copy of the arcade game (Sega Chihiro), one file:\n\n" +
             "    " + game.sourceFile + "\n" +
             "    SHA-256 " + game.sourceSha256 + "\n\n" +
+            (game.discFile.isEmpty() ? "" :
+                "or the arcade disc:\n\n" +
+                "    " + game.discFile + "\n" +
+                "    SHA-256 " + game.discSha256 + "\n\n") +
             "Last start: " + msg + "\n\n" +
             "Copy it into the headset's Download folder: connect the headset to a\n" +
             "computer over USB, allow access to its files in the headset, and copy the\n" +
             "file to Internal shared storage > Download. Start the app and allow it to\n" +
             "access all files when it asks; on the next start it checks the file and\n" +
-            "unpacks it into this folder, once. The .squashfs can be deleted afterwards.\n\n" +
+            "unpacks it into this folder, once. The file can be deleted afterwards.\n\n" +
             "(A game folder copied by hand works too: " + game.xbe + " and its " + game.dataDir + "\n" +
             "folder in " + headsetDir + ".)\n";
         try (FileOutputStream out = new FileOutputStream(help)) {

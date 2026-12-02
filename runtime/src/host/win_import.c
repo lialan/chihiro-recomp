@@ -2,9 +2,10 @@
  * Windows: the game from one file (win_import.h).
  *
  * The user has the game as one file, the Batocera Chihiro repack (a
- * SquashFS image). The first start asks for it (or takes it dropped on the
- * exe), checks it is exactly the release this build was lifted from,
- * unpacks it in-process (squashfs_import.c) into %LOCALAPPDATA%\<prefix>\game
+ * SquashFS image) or, for a game that has one, the arcade disc (a CHD). The
+ * first start asks for it (or takes it dropped on the exe), checks it is
+ * exactly the release this build was lifted from, unpacks it in-process
+ * (squashfs_import.c, chd_import.c) into %LOCALAPPDATA%\<prefix>\game
  * and runs from there; later starts go straight to that folder. Nothing is
  * written next to the exe. The runtime opens files through the C library's
  * narrow calls: the manifest makes those UTF-8 (Windows 10 1903 and later);
@@ -24,6 +25,7 @@
 
 #include "win_import.h"
 #include "squashfs_import.h"
+#include "chd_import.h"
 #include "chihiro/ch_env.h"
 #include "chihiro/chihiro_profile.h"
 
@@ -33,15 +35,20 @@ typedef struct {
     const wchar_t *file_name;   /* as the user has it */
     const char *file_sha256;    /* that file */
     const char *xbe_sha256;     /* the XBE in it: the one the code was lifted from */
+    const wchar_t *disc_name;   /* or the arcade disc (a CHD); NULL: none */
+    const char *disc_sha256;
 } ImportSpec;
 
 static const ImportSpec k_specs[] = {
     { "HOTD3", L"House Of the Dead 3.squashfs",
       "5b24985d649b4ccf9e486d8de12bf4b6508fe88740c64c9bf472bed0667308c3",
-      "89a0e7778002205c114a91bc1797291344b2afeea8b5c7d5085cce7e47dc71de" },
+      "89a0e7778002205c114a91bc1797291344b2afeea8b5c7d5085cce7e47dc71de",
+      L"gdx-0001.chd",
+      "8567fac3c6e24ba56a201d6cbb3c410f70d4b08a2aa69b98bf59a0845ba0bd48" },
     { "VC3", L"Virtua Cop 3.squashfs",
       "34bdaf7234f488030584aa4d9f3e3c3241d5aeb17463f3ef090d4a0f40dcec4a",
-      "85fcc40d1653609d905906f15beb507057089d2be61eadc36fe369827580a7c8" },
+      "85fcc40d1653609d905906f15beb507057089d2be61eadc36fe369827580a7c8",
+      NULL, NULL },
 };
 
 static const ImportSpec *s_spec;
@@ -267,7 +274,7 @@ static int unpack_image(const wchar_t *file, const wchar_t *out, char *err, size
         snprintf(err, err_size, "cannot create the folder");
         return 0;
     }
-    ok = squashfs_extract(&h, err, err_size);
+    ok = game_image_extract(&h, err, err_size);
     CloseHandle(u.image);
     return ok;
 }
@@ -285,10 +292,18 @@ static int import_file(const wchar_t *file, const wchar_t *game)
         say(L"Could not read\n%ls", file);
         return 0;
     }
-    if (strcmp(hex, s_spec->file_sha256)) {
-        say(L"This is not the file this build needs.\n\n%ls\n\n"
-            L"Choose \"%ls\" (SHA-256 %hs).\nIts SHA-256 is %hs.",
-            file, s_spec->file_name, s_spec->file_sha256, hex);
+    if (strcmp(hex, s_spec->file_sha256)
+            && !(s_spec->disc_sha256 && !strcmp(hex, s_spec->disc_sha256))) {
+        if (s_spec->disc_name)
+            say(L"This is not a file this build needs.\n\n%ls\n\n"
+                L"Choose \"%ls\" (SHA-256 %hs)\nor the arcade disc \"%ls\" (SHA-256 %hs).\n"
+                L"Its SHA-256 is %hs.",
+                file, s_spec->file_name, s_spec->file_sha256,
+                s_spec->disc_name, s_spec->disc_sha256, hex);
+        else
+            say(L"This is not the file this build needs.\n\n%ls\n\n"
+                L"Choose \"%ls\" (SHA-256 %hs).\nIts SHA-256 is %hs.",
+                file, s_spec->file_name, s_spec->file_sha256, hex);
         return 0;
     }
     _snwprintf(tmp, MAX_PATH * 2, L"%ls.importing", game);
@@ -325,10 +340,10 @@ static int pick_file(wchar_t *out, DWORD n)
     wchar_t filter[256], title[256];
     size_t k;
 
-    /* "<name>\0<name>\0All files\0*.*\0\0" */
+    /* "<name>\0*.squashfs[;*.chd]\0All files\0*.*\0\0" */
     memset(filter, 0, sizeof filter);
     k = (size_t)_snwprintf(filter, 100, L"%ls", s_spec->file_name) + 1;
-    k += (size_t)_snwprintf(filter + k, 100, L"*.squashfs") + 1;
+    k += (size_t)_snwprintf(filter + k, 100, s_spec->disc_name ? L"*.squashfs;*.chd" : L"*.squashfs") + 1;
     k += (size_t)_snwprintf(filter + k, 20, L"All files") + 1;
     _snwprintf(filter + k, 10, L"*.*");
     _snwprintf(title, 256, L"Choose your \"%ls\"", s_spec->file_name);
@@ -410,11 +425,18 @@ const char *chihiro_win_setup(int argc, char **argv)
         if (!import_file(arg, game))
             return NULL;
     } else if (!xbe_ok(game)) {
-        say(L"Welcome! This port needs your copy of the game: the file\n\n"
-            L"    %ls\n\n"
-            L"Choose it in the next window. It is checked and unpacked once into\n"
-            L"%ls\\game\n(about 360 MB); the file itself is not changed.",
-            s_spec->file_name, s_app_w);
+        if (s_spec->disc_name)
+            say(L"Welcome! This port needs your copy of the game: the file\n\n"
+                L"    %ls\n\nor the arcade disc\n\n    %ls\n\n"
+                L"Choose it in the next window. It is checked and unpacked once into\n"
+                L"%ls\\game\n(about 360 MB); the file itself is not changed.",
+                s_spec->file_name, s_spec->disc_name, s_app_w);
+        else
+            say(L"Welcome! This port needs your copy of the game: the file\n\n"
+                L"    %ls\n\n"
+                L"Choose it in the next window. It is checked and unpacked once into\n"
+                L"%ls\\game\n(about 360 MB); the file itself is not changed.",
+                s_spec->file_name, s_app_w);
         for (;;) {
             if (!pick_file(path, MAX_PATH * 2))
                 return NULL;

@@ -8,6 +8,8 @@
 # chihiro_profile.h), returned by chihiro_game() in games/<id>/src/game.c.
 
 set(CHIHIRO_RT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src CACHE INTERNAL "")
+# The LZMA SDK's decoder (public domain): the arcade disc's import (chd_import.c).
+set(CHIHIRO_LZMA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/lzma)
 
 set(rt_sources
     src/chihiro/chihiro.c
@@ -42,9 +44,10 @@ if(ANDROID)
     set(OPENXR_LIB "" CACHE FILEPATH "libopenxr_loader.so for arm64-v8a")
     find_package(SDL2 REQUIRED)
     list(APPEND rt_sources src/xr/quest_host.c src/xr/quest_overlay.c src/xr/quest_menu.c src/xr/host_stats.c)
-    # The first-launch import of the player's SquashFS image (android_import.c):
-    # the portable reader and zstd's decoder, built from the upstream release
-    # quest/build.sh unpacks into $DEPS (CHIHIRO_ZSTD_SRC: its root).
+    # The first-launch import of the player's SquashFS image or arcade disc
+    # (android_import.c): the portable readers, zstd's decoder, built from the
+    # upstream release quest/build.sh unpacks into $DEPS (CHIHIRO_ZSTD_SRC: its
+    # root), LZMA's (third_party/lzma) and the NDK's zlib.
     set(CHIHIRO_ZSTD_SRC "" CACHE PATH "zstd source release (lib/common, lib/decompress)")
     if(NOT EXISTS "${CHIHIRO_ZSTD_SRC}/lib/decompress/zstd_decompress.c")
         message(FATAL_ERROR "CHIHIRO_ZSTD_SRC=${CHIHIRO_ZSTD_SRC}: no zstd sources (quest/build.sh fetches them)")
@@ -53,7 +56,8 @@ if(ANDROID)
     add_library(chihiro_zstd STATIC ${zstd_sources})
     target_include_directories(chihiro_zstd PUBLIC "${CHIHIRO_ZSTD_SRC}/lib")
     target_compile_definitions(chihiro_zstd PRIVATE ZSTD_DISABLE_ASM=1)
-    list(APPEND rt_sources src/host/squashfs_import.c src/host/squashfs_unpack.c)
+    list(APPEND rt_sources src/host/squashfs_import.c src/host/squashfs_unpack.c
+         src/host/chd_import.c ${CHIHIRO_LZMA_DIR}/LzmaDec.c)
     set_source_files_properties(src/host/squashfs_unpack.c PROPERTIES
         COMPILE_DEFINITIONS SQUASHFS_UNPACK_NO_MAIN=1)
 elseif(CHIHIRO_XR_DESKTOP)
@@ -70,8 +74,11 @@ endif()
 
 if(WIN32)
     # The game folder, or importing it from the user's one file (Windows):
-    # the SquashFS image unpacked in-process, zstd linked in.
-    list(APPEND rt_sources src/host/win_import.c src/host/squashfs_import.c)
+    # the SquashFS image or the arcade disc unpacked in-process, zstd, zlib
+    # and LZMA's decoder (third_party/lzma) linked in.
+    list(APPEND rt_sources src/host/win_import.c src/host/squashfs_import.c
+         src/host/chd_import.c ${CHIHIRO_LZMA_DIR}/LzmaDec.c)
+    find_package(ZLIB REQUIRED)
     find_library(CHIHIRO_ZSTD_STATIC NAMES libzstd.a REQUIRED)
     find_path(CHIHIRO_ZSTD_INCLUDE zstd.h REQUIRED)
 endif()
@@ -91,8 +98,8 @@ set(rt_includes
 target_include_directories(chihiro_rt PUBLIC ${rt_includes})
 target_link_libraries(chihiro_rt PUBLIC xboxrecomp)
 if(WIN32)
-    target_include_directories(chihiro_rt PRIVATE ${CHIHIRO_ZSTD_INCLUDE})
-    target_link_libraries(chihiro_rt PUBLIC ${CHIHIRO_ZSTD_STATIC})
+    target_include_directories(chihiro_rt PRIVATE ${CHIHIRO_ZSTD_INCLUDE} ${CHIHIRO_LZMA_DIR})
+    target_link_libraries(chihiro_rt PUBLIC ${CHIHIRO_ZSTD_STATIC} ZLIB::ZLIB)
 endif()
 if(MINGW)
     # The POSIX names the runtime uses, on the Windows C runtime.
@@ -106,7 +113,8 @@ if(ANDROID)
     endif()
     target_include_directories(chihiro_rt PUBLIC ${OPENXR_DIR})
     target_link_libraries(chihiro_rt PUBLIC SDL2::SDL2 ${OPENXR_LIB} android log m)
-    target_link_libraries(chihiro_rt PRIVATE chihiro_zstd)
+    target_include_directories(chihiro_rt PRIVATE ${CHIHIRO_LZMA_DIR})
+    target_link_libraries(chihiro_rt PRIVATE chihiro_zstd z)
 elseif(CHIHIRO_XR_DESKTOP)
     target_compile_definitions(chihiro_rt PUBLIC CHIHIRO_XR_DESKTOP=1)
     target_include_directories(chihiro_rt PUBLIC ${OPENXR_DIR})

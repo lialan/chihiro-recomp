@@ -1,6 +1,7 @@
 // A Chihiro game's files for the Quest app: whether a folder holds the game,
 // and the first-launch import of the one file the player has (game.conf's
-// SOURCE_FILE, the Batocera SquashFS image) into the app's own folder, as
+// SOURCE_FILE, the Batocera SquashFS image, or DISC_FILE, the arcade disc as
+// a CHD, for a game that has one) into the app's own folder, as
 // the desktop releases do: its SHA-256 is checked, it is unpacked into a
 // temporary folder (runtime/src/xr/android_import.c, in libmain.so), the
 // XBE's SHA-256 is checked, and its contents are moved into place, the XBE
@@ -17,13 +18,28 @@ import java.security.MessageDigest;
 
 public final class GameImport {
     public final String xbe, xbeSha256, dataDir, sourceFile, sourceSha256;
+    public final String discFile, discSha256;     /* "" when the game has none */
 
     public GameImport(String xbe, String xbeSha256, String dataDir, String sourceFile, String sourceSha256) {
+        this(xbe, xbeSha256, dataDir, sourceFile, sourceSha256, "", "");
+    }
+
+    public GameImport(String xbe, String xbeSha256, String dataDir, String sourceFile, String sourceSha256,
+                      String discFile, String discSha256) {
         this.xbe = xbe;
         this.xbeSha256 = xbeSha256;
         this.dataDir = dataDir;
         this.sourceFile = sourceFile;
         this.sourceSha256 = sourceSha256;
+        this.discFile = discFile == null ? "" : discFile;
+        this.discSha256 = discSha256 == null ? "" : discSha256;
+    }
+
+    /* What the player may bring, for messages. */
+    public String wanted() {
+        String s = "\"" + sourceFile + "\" (SHA-256 " + sourceSha256 + ")";
+        return discFile.isEmpty() ? s
+            : s + " or the arcade disc \"" + discFile + "\" (SHA-256 " + discSha256 + ")";
     }
 
     /* null when done, else why not; image unpacked into folder, a new one */
@@ -33,12 +49,14 @@ public final class GameImport {
         return dir != null && new File(dir, xbe).canRead() && new File(dir, dataDir).isDirectory();
     }
 
-    /* The first folder holding SOURCE_FILE, or null. */
+    /* SOURCE_FILE (or DISC_FILE) in the first folder holding one, or null. */
     public File findSource(File... dirs) {
         for (File d : dirs) {
-            File f = d == null ? null : new File(d, sourceFile);
-            if (f != null && f.isFile() && f.canRead())
-                return f;
+            for (String name : new String[] { sourceFile, discFile }) {
+                File f = d == null || name.isEmpty() ? null : new File(d, name);
+                if (f != null && f.isFile() && f.canRead())
+                    return f;
+            }
         }
         return null;
     }
@@ -48,9 +66,10 @@ public final class GameImport {
     public String importInto(File source, File dir) {
         File tmp = new File(dir, ".import");
         try {
-            if (!sourceSha256.equalsIgnoreCase(sha256(source)))
-                return source + " is not the \"" + sourceFile + "\" this app is made for (SHA-256 "
-                    + sourceSha256 + ").";
+            String hash = sha256(source);
+            if (!sourceSha256.equalsIgnoreCase(hash)
+                    && (discSha256.isEmpty() || !discSha256.equalsIgnoreCase(hash)))
+                return source + " is not the " + wanted() + " this app is made for.";
             deleteTree(tmp);
             String err = nativeUnpack(source.getPath(), tmp.getPath());
             if (err != null)

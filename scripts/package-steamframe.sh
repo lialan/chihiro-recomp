@@ -68,8 +68,9 @@ cmake -S . -B build-steamframe/xr $common -DCHIHIRO_XR_DESKTOP=ON \
     '-DCMAKE_BUILD_RPATH=$ORIGIN/lib' >/dev/null
 ninja -C build-steamframe/flat "$ID"
 ninja -C build-steamframe/xr "$ID"
-clang -O2 -static -Iruntime/src/host -o build-steamframe/squashfs-unpack \
-    runtime/src/host/squashfs_unpack.c runtime/src/host/squashfs_import.c -lzstd
+clang -O2 -static -Iruntime/src/host -Ithird_party/lzma -o build-steamframe/squashfs-unpack \
+    runtime/src/host/squashfs_unpack.c runtime/src/host/squashfs_import.c \
+    runtime/src/host/chd_import.c third_party/lzma/LzmaDec.c -lzstd -lz
 mkdir -p build-steamframe/oxr
 cp -L /opt/openxr/lib/libopenxr_loader.so.1 build-steamframe/oxr/
 cp /src/openxr/LICENSE build-steamframe/oxr/OpenXR-SDK-LICENSE.txt
