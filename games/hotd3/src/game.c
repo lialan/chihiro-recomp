@@ -88,6 +88,19 @@ static const ChihiroProfile k_hotd3 = {
         .units_x = 1.0f, .units_y = 1.0f,
         .screen_w = 640.0f, .screen_h = 480.0f,
     },
+    /* Recoil and rumble (host/gun_feedback.c): the players' status, bullets
+     * and lives, P2's 0x22C after P1's, as DemulShooter reads them (its
+     * Cxbx offsets + the XBE base 0x10000); status 5 is playing. Checked by
+     * scripted play: a shot takes one bullet, a hit one life. The JVS
+     * outputs' first byte has the start lamps (bit 7: P1, bit 4: P2). */
+    .feedback = {
+        .rom = "hotd3",
+        .status = { 0x00276708, 0x00276934 },
+        .ammo   = { 0x00276760, 0x0027698C },
+        .life   = { 0x00276714, 0x00276940 },
+        .in_game = 5,
+        .lamps = { { "P1_LmpStart", 7 }, { "P2_LmpStart", 4 } },
+    },
     .gpu = {
         /* the lab's walkway is ~10.8 units under the camera, a hunched
          * zombie on it ~12.7 tall (eye-space boxes of chapter 1's batches):

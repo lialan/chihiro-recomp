@@ -87,6 +87,21 @@ static const ChihiroProfile k_vc3 = {
         .units_x = 2.5f, .units_y = 1.875f,
         .screen_w = 640.0f, .screen_h = 480.0f,
     },
+    /* Recoil and rumble (host/gun_feedback.c): the players' status, bullets
+     * and lives as DemulShooter reads them (its Cxbx offsets + the XBE base
+     * 0x10000; P2's status and life 0xAC after P1's, its bullets 0xD8);
+     * status 2 is playing. Checked by scripted play: a shot takes one
+     * bullet, a hit one life. The JVS outputs' first byte: start lamps
+     * (bit 7: P1, bit 4: P2) and the foot pedals' (bit 6: P1, bit 3: P2). */
+    .feedback = {
+        .rom = "vcop3",
+        .status = { 0x0037D468, 0x0037D514 },
+        .ammo   = { 0x00367942, 0x00367A1A },
+        .life   = { 0x0037D474, 0x0037D520 },
+        .in_game = 2,
+        .lamps = { { "P1_LmpStart", 7 }, { "P2_LmpStart", 4 },
+                   { "P1_LmpFoot", 6 }, { "P2_LmpFoot", 3 } },
+    },
     .gpu = {
         /* 16:9: score, magazine, weapon and lives to the left edge, player
          * 2's to the right (by its vr.hud_tiles) */

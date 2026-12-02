@@ -20,6 +20,7 @@
 
 #include <stdint.h>
 #include "host/vr_rifle.h"
+#include "host/gun_feedback.h"
 
 struct ChScopeGame;     /* host/scope_game.h */
 
@@ -116,6 +117,10 @@ typedef struct ChihiroProfile {
         float units_x, units_y;     /* gun units per reading step across / down (y up) */
         float screen_w, screen_h;   /* the screen the dots are on */
     } aim;
+
+    /* Light-gun recoil and rumble from the game's own counts, and its lamps
+     * (host/gun_feedback.c). status[0] 0: none. */
+    GunFeedbackSpec feedback;
 
     /* The GL back end (gl_backend.c). Per-draw callbacks are read once. */
     struct {

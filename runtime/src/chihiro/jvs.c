@@ -24,6 +24,13 @@
 #include "chihiro.h"
 #include "chihiro/ch_env.h"
 #include "chihiro/chihiro_profile.h"
+#include "host/gun_feedback.h"
+
+/* A guest byte, for the gun feedback's reads of the game's counts. */
+static uint8_t guest_read8(uint32_t addr)
+{
+    return MEM8(addr);
+}
 
 #define STDCALL_ARG(n)  MEM32(g_esp + 4 + 4 * (n))
 
@@ -165,6 +172,7 @@ static int do_command(const uint8_t *p, int len, int *pos, out_t *o, int *reset)
         return 1;
     case 0x20:                       /* switch inputs: players, bytes each */
         host_input_poll(&s_in);      /* first command of every poll frame */
+        gun_feedback_frame(guest_read8);   /* the guns' recoil and rumble */
         n = p[*pos + 1];
         i = p[*pos + 2];
         *pos += 3;
@@ -213,8 +221,9 @@ static int do_command(const uint8_t *p, int len, int *pos, out_t *o, int *reset)
             s_coins[i - 1] = s_coins[i - 1] > n ? (uint16_t)(s_coins[i - 1] - n) : 0;
         put(o, JVS_REPORT_OK);
         return 1;
-    case 0x32:                       /* general outputs: n bytes */
+    case 0x32:                       /* general outputs: n bytes (lamps) */
         n = p[*pos + 1];
+        gun_feedback_outputs(p + *pos + 2, n < len - *pos - 2 ? n : len - *pos - 2);
         *pos += 2 + n;
         put(o, JVS_REPORT_OK);
         return 1;

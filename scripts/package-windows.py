@@ -35,7 +35,7 @@ out.mkdir(parents=True)
 # What Windows has itself, and vulkan-1.dll, which the GPU driver installs.
 system = set("""advapi32 bcrypt cfgmgr32 comctl32 comdlg32 crypt32 dinput8 gdi32 hid
 imm32 kernel32 ntdll ole32 oleaut32 setupapi shell32 shlwapi user32 ucrtbase
-uxtheme version vulkan-1 winmm xinput1_4""".split())
+uxtheme version vulkan-1 winmm ws2_32 xinput1_4""".split())
 
 
 def sha256(path):
