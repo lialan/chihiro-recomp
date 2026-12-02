@@ -110,6 +110,9 @@ static const ChihiroProfile k_vc3 = {
         .default_wide = 1,
         .hud_place = vc3_hud_place,
         .picture_min_w = 320,           /* the attract movie, menu backgrounds */
+        /* the hit effect: the scene warped by a 528-index grid, full-screen
+         * at 16:9 only when its extent is known */
+        .extent_max_indices = 1024,
         .lazy_rt = 1,                   /* the scene copies into 80C28000, sampled only in E.S. mode */
         .stereo_depth = 8.0f,           /* clip w: about metres */
         .stereo_sep = 0.04f,

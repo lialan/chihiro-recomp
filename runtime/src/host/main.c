@@ -673,6 +673,13 @@ int main(int argc, char **argv)
      * alpha test (ChihiroProfile.gpu.split_alpha); a set variable wins. */
     if (gp->gpu.split_alpha)
         setenv("CHIHIRO_VULKAN_NOAT", "1", 0);
+    /* Its full-screen passes' size (ChihiroProfile.gpu.extent_max_indices),
+     * for 16:9; a set variable wins. */
+    if (gp->gpu.extent_max_indices > 0) {
+        char n[16];
+        snprintf(n, sizeof n, "%d", gp->gpu.extent_max_indices);
+        setenv("NV2A_EXTENT_MAX_INDICES", n, 0);
+    }
 
     if (gp->platform == CHIHIRO_PLATFORM_CHIHIRO) {
         /* The boot-time memory probe (VC3: 0x34F60) allocates and frees

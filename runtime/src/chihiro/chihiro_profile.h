@@ -157,6 +157,12 @@ typedef struct ChihiroProfile {
         /* 1: the desktop's aspect is 16:9 until the player picks one (the
          * "aspect=" setting or <PREFIX>_ASPECT win). 0: 4:3. */
         int default_wide;
+        /* 16:9 needs a 2D draw's extent to tell full-screen passes from
+         * 4:3 pictures; the toolkit works it out only for draws of up to
+         * NV2A_EXTENT_MAX_INDICES indices (96 by default, the CPU
+         * transforming every vertex). A game whose full-screen passes are
+         * bigger meshes raises it (the variable wins). 0: the default. */
+        int extent_max_indices;
     } gpu;
 
     /* The headset (src/android) */
