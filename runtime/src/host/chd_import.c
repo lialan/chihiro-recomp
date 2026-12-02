@@ -41,6 +41,8 @@ static const struct {
 } k_discs[] = {
     /* The House of the Dead III, GDX-0001; PIC 317-0348-COM */
     { "HOD3AC_S.BIN", { 0x97, 0xb9, 0x20, 0xb9, 0xf2, 0xf8, 0x0b, 0xa8 } },
+    /* Virtua Cop 3, GDX-0003A; PIC 317-0354-COM */
+    { "VC3.BIN", { 0x5d, 0x9d, 0x79, 0x52, 0xa7, 0xf8, 0xe5, 0x15 } },
 };
 
 #define CD_FRAME        2448u       /* a CHD's CD frame: sector + subcode */

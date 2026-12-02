@@ -11,17 +11,24 @@ THE GAME ITSELF IS NOT INCLUDED. You need one file of your own:
     Virtua Cop 3.squashfs     (364,109,824 bytes)
     SHA-256 34bdaf7234f488030584aa4d9f3e3c3241d5aeb17463f3ef090d4a0f40dcec4a
 
+or the arcade disc itself (MAME's GD-ROM image of GDX-0003A; the GDX-0003B
+revision is a newer build this port does not run):
+
+    gdx-0003a.chd                    (872,554,878 bytes)
+    SHA-256 0d2317a6dc746b20676b345a56181fd19b2f89f829deb1191542d167b815f3eb
+
 Requirements: a Steam Frame (SteamOS) with SteamVR.
 
 Install and play
 ----------------
 1. Copy the VC3Recomp folder to the Frame, e.g. to ~/Games/VC3Recomp
    (in Desktop Mode: unpack VC3Recomp-v0.1.1-SteamFrame.tar.gz there).
-2. Put "Virtua Cop 3.squashfs" in that folder (or in ~/Downloads).
+2. Put "Virtua Cop 3.squashfs" (or gdx-0003a.chd) in that folder (or in
+   ~/Downloads).
 3. In Steam, "Add a Non-Steam Game" and choose launch.sh (VR); add
    launch-flat.sh too for the flat game.
 4. Start it. The first start checks the file and unpacks it once into
-   ~/.local/share/vc3/game; you can delete the .squashfs afterwards. Later
+   ~/.local/share/vc3/game; you can delete the file afterwards. Later
    starts go straight to the game. If the file is missing or not the right
    one, it says so (and import.log in the folder says why).
 

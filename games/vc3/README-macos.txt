@@ -9,6 +9,12 @@ THE GAME ITSELF IS NOT INCLUDED. You need one file of your own:
     Virtua Cop 3.squashfs     (364,109,824 bytes)
     SHA-256 34bdaf7234f488030584aa4d9f3e3c3241d5aeb17463f3ef090d4a0f40dcec4a
 
+or the arcade disc itself (MAME's GD-ROM image of GDX-0003A; the GDX-0003B
+revision is a newer build this port does not run):
+
+    gdx-0003a.chd                    (872,554,878 bytes)
+    SHA-256 0d2317a6dc746b20676b345a56181fd19b2f89f829deb1191542d167b815f3eb
+
 Requirements: a Mac with Apple Silicon (M1 or later), macOS 13 or later.
 
 Install and play
@@ -18,10 +24,10 @@ Install and play
    open System Settings > Privacy & Security, scroll down and click
    "Open Anyway" next to VC3Recomp, then open it again.
    (Or in Terminal: xattr -dr com.apple.quarantine /Applications/VC3Recomp.app)
-3. It asks for "Virtua Cop 3.squashfs": choose the file. It is checked and
-   unpacked once (a few seconds) into
+3. It asks for "Virtua Cop 3.squashfs" (or gdx-0003a.chd): choose the
+   file. It is checked and unpacked once (a few seconds) into
    ~/Library/Application Support/vc3/game; you can delete or move the
-   .squashfs afterwards. Later launches go straight to the game.
+   file afterwards. Later launches go straight to the game.
 
 Controls
 --------

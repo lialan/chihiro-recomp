@@ -4,10 +4,10 @@
 # a handgun in your hand, its settings panel). launch-flat.sh: the flat game.
 #
 # The game folder (vc3.xbe + media/): see game.sh -- the first start imports
-# it from "Virtua Cop 3.squashfs" beside this script (or ~/Downloads). Options: env.txt beside this script
+# it from "Virtua Cop 3.squashfs" (or gdx-0003a.chd) beside this script (or ~/Downloads). Options: env.txt beside this script
 # (NAME=value per line). Log of the last run: vc3.log beside this script.
 HERE=$(cd "$(dirname "$0")" && pwd)
-# the game's folder, imported from "Virtua Cop 3.squashfs" the first time
+# the game's folder, imported from "Virtua Cop 3.squashfs" (or gdx-0003a.chd) the first time
 . "$HERE/game.sh" 2>>"$HERE/import.log"
 
 # the OpenXR loader (and its jsoncpp) beside the game: SteamOS has none
