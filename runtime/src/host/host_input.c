@@ -37,6 +37,9 @@
 #include <time.h>
 
 #include <SDL.h>
+#if defined(_WIN32)
+#include <SDL_syswm.h>      /* the window's HWND: a light gun's point into it */
+#endif
 
 /* A gamepad as the gun: the flat desktop game only. With a headset
  * (Android, CHIHIRO_XR_DESKTOP) the controllers come through OpenXR. */
@@ -49,6 +52,7 @@
 #include "chihiro/chihiro.h"
 #include "display_settings.h"
 #include "host_input.h"
+#include "lightgun_input.h"
 #include "chihiro/ch_env.h"
 #include "chihiro/chihiro_profile.h"
 #include "nv2a_backend.h"
@@ -79,11 +83,11 @@ static void auto_parse(void)
         double t, until = 0, every = 0;
         char key[12];
         int n = 0;
-        if (sscanf(s, "%lf-%lf/%lf:%11[a-z]%n", &t, &until, &every, key, &n) != 4
+        if (sscanf(s, "%lf-%lf/%lf:%11[a-z0-9]%n", &t, &until, &every, key, &n) != 4
                 || every <= 0) {
             until = every = 0;
             n = 0;
-            if (sscanf(s, "%lf:%11[a-z]%n", &t, key, &n) != 2)
+            if (sscanf(s, "%lf:%11[a-z0-9]%n", &t, key, &n) != 2)
                 break;
         }
         s_auto[s_nauto].at_ms = (uint32_t)(t * 1000.0);
@@ -112,7 +116,7 @@ static uint32_t auto_hold_ms(const char *key)
         const char *e = ch_env("AUTOKEY_MS");
         key_ms = e ? atoi(e) : 0;
     }
-    if (!strcmp(key, "fire"))
+    if (!strcmp(key, "fire") || !strcmp(key, "fire2"))
         return fire_ms > 0 ? (uint32_t)fire_ms : AUTO_HOLD_MS;
     return key_ms > 0 ? (uint32_t)key_ms : AUTO_HOLD_MS;
 }
@@ -608,15 +612,32 @@ static int SDLCALL selftest_thread(void *ud)
  * the x of any point of the wide picture in the same units (beyond 0..1 at
  * the sides), else -1e9. */
 #define WX_NONE -1e9
-static void mouse_in_picture(int mx, int my, double *ux, double *uy, double *wx)
+/* A point of window w in the game picture (as mouse_in_picture). logical:
+ * the point is in the renderer's logical space already, as SDL rewrites
+ * mouse events; a window point (a light gun's) is brought there first. */
+static void point_in_picture(SDL_Window *w, double mx, double my, int logical,
+                             double *ux, double *uy, double *wx)
 {
-    SDL_Window *w = s_mwin ? SDL_GetWindowFromID(s_mwin) : NULL;
     int ww = 0, wh = 0;
     double scale, pw, ph, ox, oy;
 
     *ux = *uy = -1.0;
     *wx = WX_NONE;
-    if (!w || mx < 0 || my < 0)
+    if (!w)
+        return;
+    if (!logical) {
+        SDL_Renderer *r = SDL_GetRenderer(w);
+        int lw = 0, lh = 0;
+        if (r)
+            SDL_RenderGetLogicalSize(r, &lw, &lh);
+        if (lw > 0 && lh > 0) {
+            float lx, ly;
+            SDL_RenderWindowToLogical(r, (int)lround(mx), (int)lround(my), &lx, &ly);
+            mx = lx;
+            my = ly;
+        }
+    }
+    if (mx < 0 || my < 0)
         return;
     /* The presenter gives its renderer a logical size, and SDL then rewrites
      * mouse events into that space (letterbox removed) before our watch sees
@@ -660,6 +681,49 @@ static void mouse_in_picture(int mx, int my, double *ux, double *uy, double *wx)
     *uy = (my - oy) / ph;
 }
 
+static void mouse_in_picture(int mx, int my, double *ux, double *uy, double *wx)
+{
+    point_in_picture(s_mwin ? SDL_GetWindowFromID(s_mwin) : NULL, mx, my, 1, ux, uy, wx);
+}
+
+/* A light gun's point (desktop pixels) in the game picture: brought into the
+ * game window's own coordinates, then as the mouse. */
+static void gun_in_picture(const LightGun *g, double *ux, double *uy, double *wx)
+{
+    SDL_Window *w = game_window();
+    double x, y;
+
+    *ux = *uy = -1.0;
+    *wx = WX_NONE;
+    if (!w || !g->has_pos)
+        return;
+#if defined(_WIN32)
+    {
+        SDL_SysWMinfo info;
+        POINT pt;
+        int ww = 0, wh = 0, pw = 0, ph = 0;
+        SDL_VERSION(&info.version);
+        if (!SDL_GetWindowWMInfo(w, &info))
+            return;
+        pt.x = lround(g->x);
+        pt.y = lround(g->y);
+        ScreenToClient(info.info.win.window, &pt);      /* physical pixels */
+        SDL_GetWindowSize(w, &ww, &wh);
+        SDL_GetWindowSizeInPixels(w, &pw, &ph);
+        x = pw > 0 ? pt.x * (double)ww / pw : pt.x;
+        y = ph > 0 ? pt.y * (double)wh / ph : pt.y;
+    }
+#else
+    {
+        int x0 = 0, y0 = 0;
+        SDL_GetWindowPosition(w, &x0, &y0);
+        x = g->x - x0;
+        y = g->y - y0;
+    }
+#endif
+    point_in_picture(w, x, y, 0, ux, uy, wx);
+}
+
 static uint16_t to16(double u)
 {
     return (uint16_t)(u <= 0.0 ? 0 : u >= 1.0 ? 0xFFFF : u * 65535.0);
@@ -673,7 +737,7 @@ static uint16_t to16(double u)
  * gun's, not a mouse's, so the aim drifted from the cursor. So send the
  * reading the calibration maps to the cursor: interpolate between the dots'
  * stored readings, piecewise either side of centre. */
-extern int chihiro_gun_calibration(int16_t cal[10]);
+extern int chihiro_gun_calibration_player(int player, int16_t cal[10]);
 
 static double lerp_cal(double p, double c, double lo_px, double lo, double mid,
                        double hi_px, double hi)
@@ -682,16 +746,17 @@ static double lerp_cal(double p, double c, double lo_px, double lo, double mid,
                   : mid + (p - c) * (hi - mid) / (hi_px - c);
 }
 
-static void gun_reading(double ux, double uy, uint16_t *ox, uint16_t *oy)
+static void gun_reading(int player, double ux, double uy, uint16_t *ox, uint16_t *oy)
 {
     /* the profile's aim block (VC3: dots at x 16/320/624, y 16/240/464 on
-     * 640x480; 2.5 and 1.875 gun units a reading step) */
+     * 640x480; 2.5 and 1.875 gun units a reading step); each player's gun
+     * its own calibration */
     const ChihiroProfile *gp = chihiro_profile();
     const float *dx = gp->aim.dots_x, *dy = gp->aim.dots_y;
     int16_t c[10];
     double gx, gy, bx, by;
 
-    if (!chihiro_gun_calibration(c))
+    if (!chihiro_gun_calibration_player(player, c))
         memcpy(c, gp->aim.defaults, sizeof c);
     /* x: LEFT .. CENTER .. RIGHT; y: TOP .. BOTTOM */
     gx = lerp_cal(ux * gp->aim.screen_w, dx[1], dx[0], c[2], c[4], dx[2], c[6]);
@@ -714,6 +779,8 @@ void host_input_poll(chihiro_input_t *in)
     uint32_t t;
     double ux, uy, wx;
     int fire, reload, coin[2];
+    LightGun gun[2];
+    int have_gun[2];
 
     if (s_nauto < 0) {
         bind_load();
@@ -725,6 +792,9 @@ void host_input_poll(chihiro_input_t *in)
         if(s_auto_flip_clock)
             fprintf(stderr,"[INPUT] script clock: executor flips at 60 Hz (origin %llu)\n",(unsigned long long)s_flip0);
         SDL_AddEventWatch(input_watch, NULL);
+#if VC3_HOST_GAMEPAD
+        lightgun_start();               /* the flat desktop game: light guns, each its player's */
+#endif
 #if VC3_HOST_GAMEPAD
         /* Pads already connected arrive as SDL_CONTROLLERDEVICEADDED.
          * Under gamescope the window need not hold the focus SDL looks
@@ -757,12 +827,32 @@ void host_input_poll(chihiro_input_t *in)
     buttons = s_buttons;
     mx = s_mx;
     my = s_my;
+    /* Light guns, each its player's (lightgun_input.h). Each also moves the
+     * one cursor and clicks as the mouse, so with a gun there the mouse is
+     * not read: every gun's own position and buttons instead. */
+    have_gun[0] = lightgun_get(0, &gun[0]);
+    have_gun[1] = lightgun_get(1, &gun[1]);
+    if (have_gun[0] || have_gun[1]) {
+        buttons = 0;
+        mx = my = -1;
+    }
     mouse_in_picture(mx, my, &ux, &uy, &wx);
 
     fire = (buttons & SDL_BUTTON(SDL_BUTTON_LEFT)) || auto_held("fire", t)
         || bound(k, VC3_KEY_FIRE);
     reload = (buttons & SDL_BUTTON(SDL_BUTTON_RIGHT)) || auto_held("reload", t)
         || bound(k, VC3_KEY_RELOAD);
+    if (have_gun[0]) {
+        /* the trigger pulled off the screen reloads, as at the cabinet */
+        gun_in_picture(&gun[0], &ux, &uy, &wx);
+        if (gun[0].buttons & LG_TRIGGER) {
+            if (ux < 0.0 && wx == WX_NONE)
+                reload = 1;
+            fire = 1;
+        }
+        if (gun[0].buttons & LG_RELOAD)
+            reload = 1;
+    }
 #if VC3_HOST_GAMEPAD
     {
         static int drove;               /* the gun state below is the pad's */
@@ -879,6 +969,7 @@ void host_input_poll(chihiro_input_t *in)
     if (reload)
         in->player[0] |= chihiro_profile()->jvs.offscreen;
     if ((buttons & SDL_BUTTON(SDL_BUTTON_MIDDLE)) || bound(k, VC3_KEY_CHANGE)
+        || (have_gun[0] && (gun[0].buttons & LG_MIDDLE))
         || (s_vr_on && (s_vr_buttons & VC3_VR_CHANGE)))
         in->player[0] |= chihiro_profile()->jvs.change;
     if (bound(k, VC3_KEY_PEDAL) || auto_held("pedal", t)
@@ -892,7 +983,7 @@ void host_input_poll(chihiro_input_t *in)
             in->player[0] |= (uint16_t)strtoul(e, NULL, 16);
     }
 
-    gun_reading(ux, uy, &in->analog[0], &in->analog[1]);
+    gun_reading(0, ux, uy, &in->analog[0], &in->analog[1]);
     /* VC3 polls the screen position on channel 2 every frame (25 02), and
      * channel 1 only at startup; channel 2 left at 0,0 put gameplay shots in
      * the top-left corner while Mission Select, which reads the analog
@@ -924,9 +1015,60 @@ void host_input_poll(chihiro_input_t *in)
         in->screen_x[0] = in->screen_y[0] = 0xFFFF;
     }
 
+    /* Player 2: its own gun, its switches in the second player word, its
+     * reading on analog channels 3 and 4 (both games poll 8 channels and a
+     * single screen position, so the second gun can only be read there:
+     * House of the Dead III's code takes player 2's X and Y from the third
+     * and fourth; Virtua Cop 3 reloads player 2 when only those read off
+     * the screen). The gun: a second light gun, or a script -- fire2,
+     * reload2, start2, coin2, aimed at VC3_AUTOAIM2 ("x,y", 0..1; the
+     * centre while firing without one). */
+    {
+        static uint64_t reload2_since;
+        const char *aim2 = ch_env("AUTOAIM2");
+        double u2 = -1.0, v2 = -1.0;
+        int fire2 = auto_held("fire2", t), reload2 = auto_held("reload2", t);
+        uint64_t now = now_ms();
+
+        if (aim2 || fire2) {
+            u2 = v2 = 0.5;
+            if (aim2)
+                sscanf(aim2, "%lf,%lf", &u2, &v2);
+        }
+        if (have_gun[1]) {
+            double w2;
+            gun_in_picture(&gun[1], &u2, &v2, &w2);     /* the 16:9 sides: off the screen */
+            if (gun[1].buttons & LG_TRIGGER) {
+                if (u2 < 0.0)
+                    reload2 = 1;
+                fire2 = 1;
+            }
+            if (gun[1].buttons & LG_RELOAD)
+                reload2 = 1;
+            if (gun[1].buttons & LG_MIDDLE)
+                in->player[1] |= chihiro_profile()->jvs.change;
+        }
+        if (reload2) {                  /* pointed away first, as for player 1 */
+            if (!reload2_since)
+                reload2_since = now;
+            fire2 = now - reload2_since >= 100;
+        } else {
+            reload2_since = 0;
+        }
+        if (fire2)
+            in->player[1] |= chihiro_profile()->jvs.trigger;
+        if (reload2)
+            in->player[1] |= chihiro_profile()->jvs.offscreen;
+        if (auto_held("start2", t))
+            in->player[1] |= JVS_SW_START;
+        gun_reading(1, u2 < 0.0 ? 0.5 : u2, v2 < 0.0 ? 0.5 : v2, &in->analog[2], &in->analog[3]);
+        if (reload2 || u2 < 0.0 || u2 > 1.0)
+            in->analog[2] = in->analog[3] = 0xFFFF;
+    }
+
     coin[0] = bound(k, VC3_KEY_COIN1) || auto_held("coin", t)
         || (s_vr_on && (s_vr_buttons & VC3_VR_COIN));
-    coin[1] = bound(k, VC3_KEY_COIN2);
+    coin[1] = bound(k, VC3_KEY_COIN2) || auto_held("coin2", t);
     for (i = 0; i < 2; i++) {
         if (coin[i] && !coin_was[i])
             chihiro_coin_insert(i);

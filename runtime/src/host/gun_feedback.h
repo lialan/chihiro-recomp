@@ -86,6 +86,10 @@ typedef struct {
 int gun_port_detect(GunFound *found, int max);
 /* Sorts found[0..n) into player order (gun_port_detect does). */
 void gun_found_order(GunFound *found, int n);
+/* A player number from "P1".."P4" in a device's name (0: none), and whether
+ * a name holds a word, any case (lightgun_input.c names guns the same way). */
+int gun_name_player(const char *name);
+int gun_name_has(const char *name, const char *word);
 
 /* The MAME network output server. */
 typedef struct GunNetout GunNetout;

@@ -121,14 +121,23 @@ static uint32_t store_xfer(store_t *s, int write, const char *op)
     return n;
 }
 
-/* Player 1's gun calibration as GUN ADJUSTMENT stores it: at 0x476 a 0x0010
+/* A player's gun calibration as GUN ADJUSTMENT stores it: at 0x476 a 0x0010
  * tag, then TOP, LEFT, CENTER, RIGHT, BOTTOM as signed (x, y) pairs in the
- * game's gun coordinates. Returns 1 and fills cal[10] when the block is there
- * and ordered as a calibration must be. */
-int chihiro_gun_calibration(int16_t cal[10])
+ * game's gun coordinates; player 2's record right after (0x48C: VC3's
+ * backup holds the two, the same values when both are the default). Returns
+ * 1 and fills cal[10] when the block is there and ordered as a calibration
+ * must be. */
+int chihiro_gun_calibration_player(int player, int16_t cal[10])
 {
     uint32_t at = chihiro_profile()->aim.backup_offset;   /* VC3: 0x476 */
     uint32_t ee = chihiro_profile()->aim.eeprom_offset;   /* HOTD3: 0x90 */
+    /* HOTD3's player 2 is taken to follow player 1's 24 bytes, as VC3's
+     * does its record; a blank or unordered block reads as none (the
+     * default calibration), so a wrong guess cannot skew the aim */
+    if (player) {
+        at = at ? at + 22u * (uint32_t)player : 0;
+        ee = ee ? ee + 24u * (uint32_t)player : 0;
+    }
     const uint8_t *p = s_backup_data + at;
     int i;
 
@@ -161,6 +170,11 @@ int chihiro_gun_calibration(int16_t cal[10])
         cal[i] = (int16_t)(p[2 + i * 2] | p[3 + i * 2] << 8);
     /* left < centre < right across, bottom < centre < top down */
     return cal[2] < cal[4] && cal[4] < cal[6] && cal[9] < cal[5] && cal[5] < cal[1];
+}
+
+int chihiro_gun_calibration(int16_t cal[10])
+{
+    return chihiro_gun_calibration_player(0, cal);
 }
 
 void chihiro_backup_read(void)

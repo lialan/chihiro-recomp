@@ -19,7 +19,7 @@
 #include <string.h>
 
 /* A player number from "P1".."P4" in a name (0: none). */
-static int player_in_name(const char *s)
+int gun_name_player(const char *s)
 {
     for (; s && *s; s++)
         if ((s[0] == 'P' || s[0] == 'p') && s[1] >= '1' && s[1] <= '4'
@@ -28,7 +28,7 @@ static int player_in_name(const char *s)
     return 0;
 }
 
-static int has(const char *s, const char *word)
+int gun_name_has(const char *s, const char *word)
 {
     size_t n = strlen(word);
     for (; s && *s; s++) {
@@ -56,18 +56,18 @@ static int classify(unsigned vid, unsigned pid, const char *name, GunFound *g)
         snprintf(g->what, sizeof g->what, "OpenFIRE P%d", g->player);
         return 1;
     }
-    if (vid == 0x2341 && has(name, "GUN4IR")) {
-        g->player = player_in_name(name);
+    if (vid == 0x2341 && gun_name_has(name, "GUN4IR")) {
+        g->player = gun_name_player(name);
         snprintf(g->what, sizeof g->what, "GUN4IR%s", g->player ? (g->player == 1 ? " P1" : g->player == 2 ? " P2" : " P3+") : "");
         return 1;
     }
-    if (vid == 0x0483 && (has(name, "Reaper") || has(name, "RS3"))) {
+    if (vid == 0x0483 && (gun_name_has(name, "Reaper") || gun_name_has(name, "RS3"))) {
         snprintf(g->what, sizeof g->what, "Retro Shooter RS3");
         return 1;
     }
-    if (vid == 0x3673 && has(name, "Blamcon")) {
+    if (vid == 0x3673 && gun_name_has(name, "Blamcon")) {
         g->proto = GUN_PROTO_BLAMCON;
-        g->player = player_in_name(name);
+        g->player = gun_name_player(name);
         snprintf(g->what, sizeof g->what, "Blamcon");
         return 1;
     }

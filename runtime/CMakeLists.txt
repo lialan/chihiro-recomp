@@ -30,6 +30,7 @@ set(rt_sources
     src/host/gun_feedback.c
     src/host/gun_serial.c
     src/host/gun_netout.c
+    src/host/lightgun_input.c
     )
 if(CHIHIRO_RENDERER STREQUAL "vulkan")
     list(APPEND rt_sources src/gpu/vulkan/vk_runtime.c)
@@ -179,7 +180,7 @@ function(chihiro_runtime target generated_dir)
         target_sources(${target} PRIVATE ${CHIHIRO_RT_DIR}/host/win_app.rc)
         target_link_options(${target} PRIVATE -Wl,--subsystem,windows -static)
         target_link_libraries(${target} PRIVATE comdlg32 bcrypt shell32
-                              ws2_32 setupapi)   # the light guns (gun_netout.c, gun_serial.c)
+                              ws2_32 setupapi hid)   # light guns (gun_netout.c, gun_serial.c, lightgun_input.c)
     endif()
 endfunction()
 
