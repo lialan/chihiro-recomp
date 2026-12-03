@@ -126,7 +126,13 @@ static int address_mode(uint32_t guest,VkSamplerAddressMode *out) {
     switch(guest) {
     case 1: *out=VK_SAMPLER_ADDRESS_MODE_REPEAT; return 1;
     case 2: *out=VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT; return 1;
-    case 3: *out=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; return 1;
+    /* 4 is BORDER and 5 OpenGL's clamp. The border colour applies only when
+     * the format word asks for it, and back ends are not given it, so the
+     * edge is used, as the GL back end and the software sampler do. Refused,
+     * every draw sampling such a texture was dropped: HOTD3 lights the dark
+     * rooms of its Fool and Death stages with projected textures clamped
+     * this way, and their walls never drew (issue #4). */
+    case 3: case 4: case 5: *out=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; return 1;
     default: return 0;
     }
 }
