@@ -15,6 +15,10 @@
 #ifndef CH_NV_LIGHT
 #define CH_NV_LIGHT(i, r) u_light[(i) * 5 + (r)]
 #endif
+/* Stage st's SET_TEXGEN_PLANE for coordinate c (0..3: S T R Q). */
+#ifndef CH_NV_TGPLANE
+#define CH_NV_TGPLANE(st, c) vec4(0.0)
+#endif
 #ifndef CH_NV_LKIND
 #define CH_NV_LKIND(i) u_lkind[i]
 #endif
@@ -73,7 +77,7 @@ vec4 lit_color(vec4 pos, vec4 nrm, vec4 vc) { \
   } \
   return clamp(vec4(o, (hv && u_colmat.y != 0) ? vc.a : u_matalpha), 0.0, 1.0); \
 } \
-vec4 texgen(uvec4 mode, vec3 e, vec3 n, vec4 tc) { \
+vec4 texgen(uvec4 mode, vec3 e, vec3 n, vec4 tc, int st, vec4 ep, vec4 op) { \
   float len = length(e); \
   vec3 u = len > 1e-8 ? e / len : vec3(0.0); \
   float d = dot(n, u); \
@@ -83,6 +87,12 @@ vec4 texgen(uvec4 mode, vec3 e, vec3 n, vec4 tc) { \
     if (mode[c] == 0x8511u) tc[c] = n[c]; \
     else if (mode[c] == 0x8512u) tc[c] = r[c]; \
     else if (mode[c] == 0x2402u && c < 2 && m > 1e-8) tc[c] = r[c] / m + 0.5; \
+  } \
+  /* EYE_LINEAR / OBJECT_LINEAR: the stage's plane for the coordinate, */ \
+  /* dotted with the eye-space or object position (xemu vsh-ff.c) */ \
+  CH_NV_UNROLL for (int c = 0; c < 4; c++) { \
+    if (mode[c] == 0x2400u) tc[c] = dot(CH_NV_TGPLANE(st, c), ep); \
+    else if (mode[c] == 0x2401u) tc[c] = dot(CH_NV_TGPLANE(st, c), op); \
   } \
   if (mode.w == 0u) tc.w = 1.0; \
   return tc; \
@@ -118,7 +128,7 @@ void ch_nv_fixed_vertex() { \
   float elen = length(en); \
   if (elen > 1e-8) en /= elen; \
   CH_NV_UNROLL for (int st = 0; st < 4; st++) { \
-    if (u_tgon[st] != 0) t[st] = texgen(u_texgen[st], eye.xyz, en, t[st]); \
+    if (u_tgon[st] != 0) t[st] = texgen(u_texgen[st], eye.xyz, en, t[st], st, eye, pos); \
     if (u_tmon[st] != 0) t[st] = u_tm[st] * t[st]; \
   } \
   o_screen = vec4(s, w); \

@@ -11,6 +11,7 @@
 // bytes and dozens of waits a vertex on the Quest).
 #define CH_NV_LIGHT(i,r) vec4(params.p.state.light[i][(r)*4],params.p.state.light[i][(r)*4+1],params.p.state.light[i][(r)*4+2],params.p.state.light[i][(r)*4+3])
 #define CH_NV_LKIND(i) int(ff_specialized!=0u?((ff_light_kinds>>(2u*uint(i)))&3u):params.p.state.light_kind[i])
+#define CH_NV_TGPLANE(st,c) vec4(params.p.state.texgen_plane[st][(c)*4],params.p.state.texgen_plane[st][(c)*4+1],params.p.state.texgen_plane[st][(c)*4+2],params.p.state.texgen_plane[st][(c)*4+3])
 #include "../nv2a_fixed_shader.h"
 #include "fixed_layout.glsl"
 #include "attribute_decode.glsl"
