@@ -119,7 +119,7 @@ Each script's header lists its dependencies: the Windows build needs a MinGW UCR
 
 ## Tested on
 
-- **Memory** (v0.2.2), Windows 11 with a Radeon 780M, the same scripted seven-minute game from a fresh save: 7.6 GB and still climbing with v0.2.1; about 1.5 GB, level, at 60 fps with v0.2.2. Not yet tried on an 8 GB PC.
+- **Memory** (v0.2.2), Windows 11 with a Radeon 780M, the same scripted seven-minute game from a fresh save: 7.6 GB and still climbing with v0.2.1; about 1.4 GB, level, at 60 fps with this release's exe. Not yet tried on an 8 GB PC.
 - **The Fool's cage and the dark enemies** (v0.2.2), in frames dumped from scripted games on macOS: the room and the Fool are drawn and lit; stages 1, 2, 3 and 5 drop no draws.
 - **Auto reload** (v0.2.1), in scripted games on macOS that fire and never reload, aim held on the screen: with it on, the gun refills 0.16 s after it empties, every time; with it off, it stays empty until the player is next hit. The switches are checked by a unit test that turns recoil and the MAME outputs off and back on mid-game. The menus build on Windows and macOS but were not clicked through by hand.
 - **Light guns**, without physical guns: scripted two-player games register both players' shots, with recoil and rumble at the right moments, on a stand-in serial gun and a MAME-outputs client (macOS); the two-gun reader on Windows 11 with injected input; gun detection and player assignment on Linux with virtual guns. **Not yet tried with a real light gun.** Sinden's recoil through MAME outputs is reported by its users but unconfirmed here; its own recoil-on-trigger works either way.

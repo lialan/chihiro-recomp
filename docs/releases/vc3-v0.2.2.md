@@ -17,7 +17,7 @@ The first start checks the file and unpacks it once. After that the game starts 
 
 ## What's new in v0.2.2
 
-- **Windows: memory no longer grows while you play.** The Windows build used more and more memory as the game loaded textures, gigabytes over a mission on AMD graphics, enough to close the game on a PC with 8 GB. It now levels off. macOS also uses a little less.
+- **Windows: memory no longer grows while you play.** The Windows build used more and more memory as the game loaded textures, gigabytes over a mission on AMD graphics, enough to close the game on a PC with 8 GB. It now stays around 2 GB. macOS also uses a little less.
 - **The Test button opens the game's operator menu** instead of restarting the game (*Arcade* → *Test Button*, or F2).
 - **Controls → Hide Mouse Cursor** hides the system cursor over the game (for light guns; `hide_cursor=1`).
 - **16:9: moving text keeps its size.** Scrolling and sliding text no longer jumps between widths.
@@ -125,7 +125,7 @@ Each script's header lists its dependencies: the Windows build needs a MinGW UCR
 
 ## Tested on
 
-- **Memory** (v0.2.2): the fix is shared with The House of the Dead III, measured there on Windows 11 with a Radeon 780M (7.6 GB after seven minutes before, about 1.5 GB level after). The attract mode renders as before on macOS. The Test button fix is shared code checked in The House of the Dead III only.
+- **Memory** (v0.2.2): the fix is shared with The House of the Dead III, measured there on Windows 11 with a Radeon 780M (7.6 GB after seven minutes before, about 1.5 GB level after). This release's Windows exe on the same machine: the attract mode for five minutes, about 2 GB, rising only as the texture cache fills. The attract mode renders as before on macOS. The Test button fix is shared code checked in The House of the Dead III only.
 - **Auto reload** (v0.2.1), in scripted games on macOS that fire and never reload, aim held on the screen: with it on, the gun refills right after it empties, every time. The switches are checked by a unit test that turns recoil and the MAME outputs off and back on mid-game. The menus build on Windows and macOS but were not clicked through by hand; auto reload has not been tried on a Steam Frame.
 - **The hit flash at 16:9** (v0.2.1), in frames dumped from a scripted game: the washed-out picture now covers the whole width, and nothing else in the attract mode or play changes.
 - **Light guns**, without physical guns: scripted two-player games register both players' shots, with recoil and rumble at the right moments, on a stand-in serial gun and a MAME-outputs client (macOS); the two-gun reader on Windows 11 with injected input; gun detection and player assignment on Linux with virtual guns. **Not yet tried with a real light gun.** Sinden's recoil through MAME outputs is reported by its users but unconfirmed here; its own recoil-on-trigger works either way.
