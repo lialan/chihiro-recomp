@@ -733,6 +733,18 @@ static VkResult attach(ChVkBackendConfig config)
     if(!entries && !config.immersive_view && !config.texture_cache_entries)
         config.texture_cache_entries=4096;
 #endif
+    {   /* Each cached texture holds two device allocations (image and
+         * staging), and drivers cap how many can exist at once -- 4096 on
+         * Windows. Past it the next allocation fails and the game stops, so
+         * the cache keeps under it with room for everything else. */
+        VkPhysicalDeviceProperties properties;vkGetPhysicalDeviceProperties(config.physical,&properties);
+        uint32_t limit=properties.limits.maxMemoryAllocationCount;
+        uint32_t fit=limit>1024?(limit-768)/2:256;
+        uint32_t have=config.texture_cache_entries?config.texture_cache_entries:CH_VK_TEXTURE_CACHE_DEFAULT_ENTRIES;
+        if(!entries && have>fit) config.texture_cache_entries=fit;
+        fprintf(stderr,"[Vulkan] texture cache entries: %u (device allocation limit %u)\n",
+            config.texture_cache_entries?config.texture_cache_entries:CH_VK_TEXTURE_CACHE_DEFAULT_ENTRIES,limit);
+    }
     fprintf(stderr,"[Vulkan] texture cache budget: %zuMiB\n",
         config.texture_cache_bytes?config.texture_cache_bytes>>20:(size_t)64);
     const char *pack=ch_env("VULKAN_GPU_DEPTH_PACK");

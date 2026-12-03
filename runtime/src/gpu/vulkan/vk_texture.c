@@ -3,12 +3,18 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#include <pthread.h>
 struct ChVkTexture {
     VkPhysicalDevice physical; VkDevice device; VkQueue queue;
     VkImage image; VkDeviceMemory image_memory;
     VkImageView view; VkSampler sampler;
     VkBuffer staging; VkDeviceMemory staging_memory; void *staging_map;
-    VkCommandPool pool; VkCommandBuffer command; VkFence fence;
+    /* The command buffer and fence of the transfer in flight: a slot of the
+     * device's shared ring (one pool for every texture -- a pool apiece cost
+     * megabytes each on AMD's Windows driver, gigabytes over a stage). */
+    struct Ring *ring; uint32_t family; unsigned slot; uint64_t gen; int locked;
+    VkCommandBuffer command; VkFence fence;
+    int own_sampler; /* made for this texture alone (not in the shared cache) */
     uint32_t width,height,levels,layers; VkDeviceSize bytes;
     int failed, pending, deferred_upload,raw_decode;
     uint32_t decode_pitch,decode_flags;
@@ -18,6 +24,103 @@ struct ChVkTexture {
     int borrowed; /* image owned elsewhere (ch_vk_texture_borrow) */
 };
 #define TRY(x) do { result=(x); if(result!=VK_SUCCESS) goto fail; } while(0)
+#define RING_SLOTS 16
+struct Ring {
+    VkDevice device; uint32_t family; VkCommandPool pool;
+    VkCommandBuffer command[RING_SLOTS]; VkFence fence[RING_SLOTS];
+    uint64_t gen[RING_SLOTS]; int submitted[RING_SLOTS]; unsigned next;
+};
+static struct Ring rings[4];
+static pthread_mutex_t ring_lock=PTHREAD_MUTEX_INITIALIZER;
+/* Takes the lock and the next slot, its command buffer begun; submit_command
+ * or abandon_command gives the lock back. A slot is reused only once its
+ * fence has signalled, so a texture whose slot has moved on is done. */
+static VkResult begin_command(ChVkTexture *t) {
+    VkResult result=VK_ERROR_INITIALIZATION_FAILED;
+    pthread_mutex_lock(&ring_lock);t->locked=1;
+    struct Ring *r=NULL;
+    for(unsigned i=0;i<sizeof rings/sizeof *rings && !r;i++)
+        if(rings[i].pool && rings[i].device==t->device && rings[i].family==t->family) r=&rings[i];
+    for(unsigned i=0;i<sizeof rings/sizeof *rings && !r;i++) if(!rings[i].pool) {
+        VkCommandPoolCreateInfo pi={.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+            .flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,.queueFamilyIndex=t->family};
+        VkCommandBufferAllocateInfo ai={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+            .level=VK_COMMAND_BUFFER_LEVEL_PRIMARY,.commandBufferCount=RING_SLOTS};
+        VkFenceCreateInfo fi={.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        struct Ring n={.device=t->device,.family=t->family};
+        TRY(vkCreateCommandPool(t->device,&pi,NULL,&n.pool));
+        ai.commandPool=n.pool;
+        result=vkAllocateCommandBuffers(t->device,&ai,n.command);
+        for(unsigned k=0;k<RING_SLOTS && result==VK_SUCCESS;k++) result=vkCreateFence(t->device,&fi,NULL,&n.fence[k]);
+        if(result!=VK_SUCCESS) {
+            for(unsigned k=0;k<RING_SLOTS;k++) if(n.fence[k]) vkDestroyFence(t->device,n.fence[k],NULL);
+            vkDestroyCommandPool(t->device,n.pool,NULL);goto fail;
+        }
+        rings[i]=n;r=&rings[i];
+    }
+    if(!r) {result=VK_ERROR_TOO_MANY_OBJECTS;goto fail;}
+    unsigned k=r->next++%RING_SLOTS;
+    if(r->submitted[k]) {
+        TRY(vkWaitForFences(t->device,1,&r->fence[k],VK_TRUE,5000000000ULL));
+        r->submitted[k]=0;
+    }
+    TRY(vkResetCommandBuffer(r->command[k],0));
+    TRY(vkResetFences(t->device,1,&r->fence[k]));
+    r->gen[k]++;
+    t->ring=r;t->slot=k;t->gen=r->gen[k];t->command=r->command[k];t->fence=r->fence[k];
+    VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    TRY(vkBeginCommandBuffer(t->command,&begin));
+    return VK_SUCCESS;
+fail:
+    t->locked=0;pthread_mutex_unlock(&ring_lock);return result;
+}
+static VkResult submit_command(ChVkTexture *t) {
+    VkResult result=vkEndCommandBuffer(t->command);
+    if(result==VK_SUCCESS) {
+        VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&t->command};
+        result=vkQueueSubmit(t->queue,1,&submit,t->fence);
+    }
+    if(result==VK_SUCCESS) {t->ring->submitted[t->slot]=1;t->pending=1;}
+    t->locked=0;pthread_mutex_unlock(&ring_lock);
+    return result;
+}
+static void abandon_command(ChVkTexture *t) {
+    if(!t->locked) return;
+    vkEndCommandBuffer(t->command);
+    t->locked=0;pthread_mutex_unlock(&ring_lock);
+}
+/* Samplers by their settings, shared: drivers cap how many can exist. */
+static struct {VkDevice device;VkSamplerCreateInfo info;VkSampler sampler;} samplers[256];
+static unsigned sampler_count;
+static VkSamplerCreateInfo sampler_key(const VkSamplerCreateInfo *i) {
+    VkSamplerCreateInfo k;memset(&k,0,sizeof k);
+    k.sType=i->sType;k.flags=i->flags;k.magFilter=i->magFilter;k.minFilter=i->minFilter;k.mipmapMode=i->mipmapMode;
+    k.addressModeU=i->addressModeU;k.addressModeV=i->addressModeV;k.addressModeW=i->addressModeW;
+    k.mipLodBias=i->mipLodBias;k.anisotropyEnable=i->anisotropyEnable;k.maxAnisotropy=i->maxAnisotropy;
+    k.compareEnable=i->compareEnable;k.compareOp=i->compareOp;k.minLod=i->minLod;k.maxLod=i->maxLod;
+    k.borderColor=i->borderColor;k.unnormalizedCoordinates=i->unnormalizedCoordinates;
+    return k;
+}
+static VkResult shared_sampler(VkDevice device,const VkSamplerCreateInfo *info,VkSampler *out,int *owned) {
+    *owned=0;
+    if(info->pNext) {*owned=1;return vkCreateSampler(device,info,NULL,out);}
+    VkSamplerCreateInfo key=sampler_key(info);
+    pthread_mutex_lock(&ring_lock);
+    for(unsigned i=0;i<sampler_count;i++)
+        if(samplers[i].device==device && !memcmp(&samplers[i].info,&key,sizeof key)) {
+            *out=samplers[i].sampler;pthread_mutex_unlock(&ring_lock);return VK_SUCCESS;
+        }
+    VkResult r=vkCreateSampler(device,info,NULL,out);
+    if(r==VK_SUCCESS) {
+        if(sampler_count<sizeof samplers/sizeof *samplers) {
+            samplers[sampler_count].device=device;samplers[sampler_count].info=key;
+            samplers[sampler_count].sampler=*out;sampler_count++;
+        } else *owned=1;
+    }
+    pthread_mutex_unlock(&ring_lock);
+    return r;
+}
 static int memory_type(VkPhysicalDevice gpu,uint32_t bits,VkMemoryPropertyFlags flags,uint32_t *out) {
     VkPhysicalDeviceMemoryProperties p;
     vkGetPhysicalDeviceMemoryProperties(gpu,&p);
@@ -28,7 +131,10 @@ static int memory_type(VkPhysicalDevice gpu,uint32_t bits,VkMemoryPropertyFlags 
 }
 static VkResult wait_transfer(ChVkTexture *t) {
     if(!t->pending) return VK_SUCCESS;
-    VkResult r=vkWaitForFences(t->device,1,&t->fence,VK_TRUE,5000000000ULL);
+    pthread_mutex_lock(&ring_lock);
+    int reused=t->ring->gen[t->slot]!=t->gen;
+    pthread_mutex_unlock(&ring_lock);
+    VkResult r=reused?VK_SUCCESS:vkWaitForFences(t->device,1,&t->fence,VK_TRUE,5000000000ULL);
     if(r==VK_SUCCESS) t->pending=0;
     else t->failed=1;
     return r;
@@ -36,9 +142,7 @@ static VkResult wait_transfer(ChVkTexture *t) {
 void ch_vk_texture_destroy(ChVkTexture *t) {
     if(!t) return;
     if(wait_transfer(t)!=VK_SUCCESS || t->failed) vkQueueWaitIdle(t->queue);
-    if(t->fence) vkDestroyFence(t->device,t->fence,NULL);
-    if(t->pool) vkDestroyCommandPool(t->device,t->pool,NULL);
-    if(t->sampler) vkDestroySampler(t->device,t->sampler,NULL);
+    if(t->sampler && t->own_sampler) vkDestroySampler(t->device,t->sampler,NULL);
     if(t->view) vkDestroyImageView(t->device,t->view,NULL);
     if(t->image && !t->borrowed) vkDestroyImage(t->device,t->image,NULL);
     if(t->image_memory) vkFreeMemory(t->device,t->image_memory,NULL);
@@ -113,11 +217,7 @@ static void finish_upload(ChVkTexture *t,VkCommandBuffer command) {
 static VkResult transfer(ChVkTexture *t,int upload,uint32_t level) {
     VkResult result;
     TRY(wait_transfer(t));
-    TRY(vkResetCommandBuffer(t->command,0));
-    TRY(vkResetFences(t->device,1,&t->fence));
-    VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-        .flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    TRY(vkBeginCommandBuffer(t->command,&begin));
+    TRY(begin_command(t));
     if(t->decoder) {
         VkBufferMemoryBarrier reuse={.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
             .srcAccessMask=VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT,
@@ -157,14 +257,11 @@ static VkResult transfer(ChVkTexture *t,int upload,uint32_t level) {
         vkCmdPipelineBarrier(t->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
             0,0,NULL,1,&host,0,NULL);
     }
-    TRY(vkEndCommandBuffer(t->command));
-    VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&t->command};
-    TRY(vkQueueSubmit(t->queue,1,&submit,t->fence));
-    t->pending=1;
+    TRY(submit_command(t));
     if(!upload || !t->deferred_upload) TRY(wait_transfer(t));
     return VK_SUCCESS;
 fail:
-    t->failed=1; return result;
+    abandon_command(t);t->failed=1; return result;
 }
 VkResult ch_vk_texture_upload(VkPhysicalDevice gpu,VkDevice device,VkQueue queue,
     uint32_t family,uint32_t width,uint32_t height,const uint32_t *argb,ChVkTexture **out) {
@@ -217,14 +314,7 @@ static VkResult allocate_texture(VkPhysicalDevice gpu,VkDevice device,VkQueue qu
     if(!memory_type(gpu,req.memoryTypeBits,0,&mem.memoryTypeIndex)) { result=VK_ERROR_FEATURE_NOT_PRESENT; goto fail; }
     TRY(vkAllocateMemory(device,&mem,NULL,&t->image_memory));
     TRY(vkBindImageMemory(device,t->image,t->image_memory,0));
-    VkCommandPoolCreateInfo pool={.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-        .flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,.queueFamilyIndex=family};
-    TRY(vkCreateCommandPool(device,&pool,NULL,&t->pool));
-    VkCommandBufferAllocateInfo cmd={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-        .commandPool=t->pool,.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY,.commandBufferCount=1};
-    TRY(vkAllocateCommandBuffers(device,&cmd,&t->command));
-    VkFenceCreateInfo fence={.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    TRY(vkCreateFence(device,&fence,NULL,&t->fence));
+    t->family=family;
     VkImageViewCreateInfo view={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=t->image,
         .viewType=layers==6?VK_IMAGE_VIEW_TYPE_CUBE:VK_IMAGE_VIEW_TYPE_2D,.format=image.format,.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,levels,0,layers}};
     TRY(vkCreateImageView(device,&view,NULL,&t->view));
@@ -232,7 +322,7 @@ static VkResult allocate_texture(VkPhysicalDevice gpu,VkDevice device,VkQueue qu
         .magFilter=VK_FILTER_NEAREST,.minFilter=VK_FILTER_NEAREST,.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST,
         .addressModeU=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,.addressModeV=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
         .addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE};
-    TRY(vkCreateSampler(device,&sampler,NULL,&t->sampler));
+    TRY(shared_sampler(device,&sampler,&t->sampler,&t->own_sampler));
     *out=t; return VK_SUCCESS;
 fail:
     ch_vk_texture_destroy(t); return result;
@@ -299,20 +389,13 @@ VkResult ch_vk_texture_copy_from_image(ChVkTexture *t,VkDevice device,VkImage so
         width!=t->width || height!=t->height || t->layers!=1) return VK_ERROR_INITIALIZATION_FAILED;
     VkResult result;
     TRY(wait_transfer(t));
-    TRY(vkResetCommandBuffer(t->command,0));
-    TRY(vkResetFences(t->device,1,&t->fence));
-    VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-        .flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    TRY(vkBeginCommandBuffer(t->command,&begin));
+    TRY(begin_command(t));
     record_image_copy(t,t->command,source,width,height);
-    TRY(vkEndCommandBuffer(t->command));
-    VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&t->command};
-    TRY(vkQueueSubmit(t->queue,1,&submit,t->fence));
-    t->pending=1;
+    TRY(submit_command(t));
     TRY(wait_transfer(t));
     return VK_SUCCESS;
 fail:
-    t->failed=1;return result;
+    abandon_command(t);t->failed=1;return result;
 }
 VkResult ch_vk_texture_create_copy_target(VkPhysicalDevice gpu,VkDevice device,VkQueue queue,uint32_t family,
     uint32_t width,uint32_t height,uint32_t levels,ChVkTexture **out) {
@@ -343,7 +426,7 @@ VkResult ch_vk_texture_borrow(VkDevice device,VkQueue queue,VkImage image,uint32
             alpha_one?VK_COMPONENT_SWIZZLE_ONE:VK_COMPONENT_SWIZZLE_IDENTITY},
         .subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1}};
     VkResult r=vkCreateImageView(device,&info,NULL,&t->view);
-    if(r==VK_SUCCESS) r=vkCreateSampler(device,sampler,NULL,&t->sampler);
+    if(r==VK_SUCCESS) r=shared_sampler(device,sampler,&t->sampler,&t->own_sampler);
     if(r!=VK_SUCCESS) {ch_vk_texture_destroy(t);return r;}
     *out=t;return VK_SUCCESS;
 }
@@ -392,11 +475,11 @@ VkResult ch_vk_texture_record_from_buffer(ChVkTexture *t,VkCommandBuffer command
 }
 VkResult ch_vk_texture_set_sampler(ChVkTexture *t,const VkSamplerCreateInfo *info) {
     if(!t || t->failed || !info) return VK_ERROR_INITIALIZATION_FAILED;
-    VkSampler sampler;
-    VkResult r=vkCreateSampler(t->device,info,NULL,&sampler);
+    VkSampler sampler;int owned;
+    VkResult r=shared_sampler(t->device,info,&sampler,&owned);
     if(r!=VK_SUCCESS) return r;
-    vkDestroySampler(t->device,t->sampler,NULL);
-    t->sampler=sampler;
+    if(t->own_sampler && t->sampler!=sampler) vkDestroySampler(t->device,t->sampler,NULL);
+    t->sampler=sampler;t->own_sampler=owned;
     return VK_SUCCESS;
 }
 
@@ -483,10 +566,7 @@ VkResult ch_vk_texture_export_image(ChVkTexture *t,VkDevice device,VkImage desti
     *fence=VK_NULL_HANDLE;
     VkResult result;
     TRY(wait_transfer(t));
-    TRY(vkResetCommandBuffer(t->command,0));TRY(vkResetFences(t->device,1,&t->fence));
-    VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-        .flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    TRY(vkBeginCommandBuffer(t->command,&begin));
+    TRY(begin_command(t));
     VkImageMemoryBarrier barriers[2]={
         {.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,.srcAccessMask=VK_ACCESS_SHADER_READ_BIT,
          .dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT,.oldLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -510,10 +590,8 @@ VkResult ch_vk_texture_export_image(ChVkTexture *t,VkDevice device,VkImage desti
     barriers[1].oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;barriers[1].newLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     vkCmdPipelineBarrier(t->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT,
         0,0,NULL,0,NULL,2,barriers);
-    TRY(vkEndCommandBuffer(t->command));
-    VkSubmitInfo submit={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&t->command};
-    TRY(vkQueueSubmit(t->queue,1,&submit,t->fence));t->pending=1;
+    TRY(submit_command(t));
     TRY(wait_transfer(t));*fence=t->fence;return VK_SUCCESS;
 fail:
-    t->failed=1;return result;
+    abandon_command(t);t->failed=1;return result;
 }
