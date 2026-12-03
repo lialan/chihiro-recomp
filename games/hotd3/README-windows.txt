@@ -43,7 +43,8 @@ The window's menus set:
             aspect ratio (16:9 by default, 4:3 available), the frame rate,
             fullscreen and the light gun border
   Controls  Auto Reload (an empty gun reloads itself; off by default),
-            Light Guns, Recoil and Rumble, MAME Outputs, and key bindings
+            Light Guns, Recoil and Rumble, MAME Outputs, Hide Mouse Cursor, and key
+            bindings
   Arcade    Insert Coin (player 1 / 2), the Test button (the game's
             operator menu: difficulty, lives, free play), the Service
             button, and Sound (from the next start)
@@ -83,6 +84,8 @@ Settings (one name=value a line in %LOCALAPPDATA%\HOTD3\settings):
   lightguns=0       guns read as the mouse only (player 1)
   gun_border=2      the Sinden border, 2% of the height (0: none)
   auto_reload=1     an empty gun reloads itself (Controls > Auto Reload)
+  hide_cursor=1     no mouse cursor over the game (Controls > Hide Mouse
+                    Cursor; off by default, as the mouse aims by it)
   sound=0           no sound, from the next start (Arcade > Sound)
 
 Files

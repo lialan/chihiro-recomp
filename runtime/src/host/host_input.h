@@ -36,5 +36,6 @@ void vc3_key_defaults(void);
 /* A cabinet button pressed from the Arcade menu: held for about 0.2 s. */
 enum { VC3_PRESS_COIN1, VC3_PRESS_COIN2, VC3_PRESS_TEST, VC3_PRESS_SERVICE, VC3_PRESS_COUNT };
 void vc3_input_press(int what);
+int  vc3_input_test_recent(void);          /* TEST held in the last 5 s */
 
 #endif

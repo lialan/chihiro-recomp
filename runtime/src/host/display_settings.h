@@ -49,6 +49,7 @@ enum {
     VC3_SW_LIGHTGUNS,       /* light guns read apart, each its player's; on */
     VC3_SW_RECOIL,          /* recoil and rumble to serial guns (gun_feedback.c); on */
     VC3_SW_GUN_NETOUT,      /* MAME network outputs (gun_feedback.c); on */
+    VC3_SW_HIDE_CURSOR,     /* no mouse cursor over the game (the menus apply it); off */
     VC3_SW_SOUND,           /* sound (main.c), from the next start; on */
     VC3_SW_COUNT
 };

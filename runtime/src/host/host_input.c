@@ -75,6 +75,16 @@ static uint64_t now_ms(void)
     return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull;
 }
 
+/* When the TEST switch was last held (main.c's relaunch: Test takes a
+ * Chihiro into its system menu, whence the game's test mode). */
+static uint64_t s_test_ms;
+
+int vc3_input_test_recent(void)
+{
+    uint64_t t = __atomic_load_n(&s_test_ms, __ATOMIC_RELAXED);
+    return t && now_ms() - t < 5000;
+}
+
 static void auto_parse(void)
 {
     const char *s = ch_env("AUTOKEYS");
@@ -962,6 +972,8 @@ void host_input_poll(chihiro_input_t *in)
 
     in->test = bound(k, VC3_KEY_TEST) || auto_held("test", t) || press[VC3_PRESS_TEST]
         || (s_vr_on && (s_vr_buttons & VC3_VR_TEST));
+    if (in->test)
+        __atomic_store_n(&s_test_ms, now_ms(), __ATOMIC_RELAXED);
     if (bound(k, VC3_KEY_SERVICE) || auto_held("service", t) || press[VC3_PRESS_SERVICE]
         || (s_vr_on && (s_vr_buttons & VC3_VR_SERVICE)))
         in->player[0] |= JVS_SW_SERVICE;

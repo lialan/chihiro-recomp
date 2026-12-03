@@ -25,11 +25,20 @@
 #import <Cocoa/Cocoa.h>
 #include <stdio.h>
 
+#include <SDL.h>
+
 #include "display_settings.h"
 #include "host_input.h"
 
 @interface VC3MenuTarget : NSObject <NSMenuItemValidation>
 @end
+
+/* Hide Mouse Cursor: SDL hides it over the game only, so the menu bar
+ * keeps its arrow. On the main thread, as menu actions and the install are. */
+static void apply_cursor(void)
+{
+    SDL_ShowCursor(vc3_switch_get(VC3_SW_HIDE_CURSOR) ? SDL_DISABLE : SDL_ENABLE);
+}
 
 @implementation VC3MenuTarget
 - (void)pickRate:(NSMenuItem *)item
@@ -62,6 +71,7 @@
 - (void)toggleSwitch:(NSMenuItem *)item
 {
     vc3_switch_set((int)item.tag, !vc3_switch_get((int)item.tag));
+    apply_cursor();
 }
 
 - (void)press:(NSMenuItem *)item
@@ -186,7 +196,7 @@ void vc3_menu_install(void)
         [controls addItem:[NSMenuItem separatorItem]];
         /* Light Guns: two guns read apart is Windows' and Linux's; here a
          * gun is the mouse. */
-        for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_GUN_NETOUT; i++)
+        for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_HIDE_CURSOR; i++)
             if (i != VC3_SW_LIGHTGUNS)
                 [controls addItem:choice([NSString stringWithUTF8String:vc3_switch_title(i)],
                                          @selector(toggleSwitch:), i)];
@@ -225,8 +235,9 @@ void vc3_menu_install(void)
             top.submenu = arcade;
             [bar insertItem:top atIndex:at + 2];
         }
+        apply_cursor();
         fprintf(stderr, "[VC3] Display menu: Internal Resolution, Aspect Ratio,"
                 " Frame Rate, Light Gun Border; Controls menu: Auto Reload, Recoil,"
-                " MAME Outputs, key bindings; Arcade menu: coins, Test, Service, Sound\n");
+                " MAME Outputs, Hide Mouse Cursor, key bindings; Arcade menu: coins, Test, Service, Sound\n");
     }
 }

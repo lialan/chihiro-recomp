@@ -46,7 +46,8 @@ The menus set:
             resolution (1x 640x480, 1.5x, 2x, 3x, 4x), frame rate and the
             light gun border
   Controls  Auto Reload (an empty gun reloads itself; off by default),
-            Recoil and Rumble, MAME Outputs, and key bindings
+            Recoil and Rumble, MAME Outputs, Hide Mouse Cursor, and key
+            bindings
   Arcade    Insert Coin (player 1 / 2), the Test button (the game's
             operator menu: difficulty, lives, free play), the Service
             button, and Sound (from the next start)

@@ -51,6 +51,7 @@
 #include "kernel.h"
 #include "xbox_memory_layout.h"
 #include "display_settings.h"
+#include "host_input.h"
 #include "chihiro/ch_env.h"
 #include "chihiro/chihiro_profile.h"
 
@@ -295,7 +296,17 @@ void vc3_relaunch(void)
     else
         ch_unsetenv("AUTOKEYS");
     ch_unsetenv("AUTOKEYS_RELAUNCH");
-    ch_unsetenv("TEST_LAUNCH");      /* leaving test mode boots the game */
+    /* No image is the system software: with TEST just pressed, a Chihiro's
+     * system menu, from which the operator enters the game's test mode
+     * (acdemoT.xbe / vc3_t.xbe hand it the TestLaunch data). Boot straight
+     * into that. Leaving the test menu names the game's XBE: a normal boot. */
+    if ((!path || !*(const char *)XBOX_PTR(path)) && vc3_input_test_recent()
+            && chihiro_profile()->hooks.launch_data) {
+        fprintf(stderr, "[VC3] TEST: relaunching into the test menu\n");
+        ch_setenv("TEST_LAUNCH", "1", 1);
+    } else {
+        ch_unsetenv("TEST_LAUNCH");  /* leaving test mode boots the game */
+    }
 #if defined(__ANDROID__)
     /* An app cannot exec itself: the activity starts a fresh process. */
     (void)exe; (void)size;

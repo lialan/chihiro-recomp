@@ -15,6 +15,9 @@
  * widgets (overlapping boxes, glyphs of one text row) that the next frame
  * places whole, as the OpenGL renderer does (gl_backend.c, surf_xform). */
 #define WIDE_HUD_BOXES 512
+/* How far (guest pixels) a piece of the HUD may have moved since the last
+ * frame and still be placed with the widget it was part of. */
+#define WIDE_HUD_DRIFT 12.f
 #define WIDE_HUD_WIDGETS 128
 typedef struct { float x0,x1,y0,y1; } WideBox;
 struct WideSurface {
@@ -29,7 +32,7 @@ struct WideSurface {
     uint64_t box_frame;           /* 1 + the frame box[] is of */
     unsigned nbox,nwidget;
     WideBox box[WIDE_HUD_BOXES],widget[WIDE_HUD_WIDGETS];
-    signed char side[WIDE_HUD_WIDGETS];
+    signed char side[WIDE_HUD_WIDGETS],box_side[WIDE_HUD_BOXES];
 };
 struct ChVkWide {
     ChVkWideConfig config;
@@ -266,15 +269,34 @@ VkResult ch_vk_wide_draw(ChVkWide *w,const Nv2aSurface *s,const Nv2aBatch *b,con
                 f->box_frame=w->frames+1;
             }
             const WideBox bx={h.x0,h.x1,h.y0,h.y1};
-            if(f->nbox<WIDE_HUD_BOXES) f->box[f->nbox++]=bx;
-            /* the widget it was part of last frame, else its own piece */
+            /* the widget it was part of last frame; text that moves (the
+             * staff roll, a sliding title) has left it by a few pixels, so
+             * else the nearest one on its row; else a piece of its row
+             * placed already this frame (a widget's first frame); else its
+             * own piece. Placed one by one, a moving line tore apart at the
+             * pieces' borders, frame after frame (issue #4). */
             const float cx=(h.x0+h.x1)*.5f,cy=(h.y0+h.y1)*.5f;
             unsigned k;
             for(k=0;k<f->nwidget;k++) {
                 const WideBox *u=&f->widget[k];
                 if(cx>=u->x0-1.f && cx<=u->x1+1.f && cy>=u->y0-1.f && cy<=u->y1+1.f) break;
             }
-            side=k<f->nwidget?f->side[k]:hud_side(w,cx*kx,cy*ky);
+            if(k==f->nwidget) {
+                float best=WIDE_HUD_DRIFT;unsigned bk=f->nwidget;
+                for(unsigned j=0;j<f->nwidget;j++) {
+                    const WideBox *u=&f->widget[j];
+                    float dy=fmaxf(u->y0-bx.y1,bx.y0-u->y1),dx=fmaxf(u->x0-bx.x1,bx.x0-u->x1);
+                    if(dy<=WIDE_HUD_DRIFT && dx<best) {best=dx;bk=j;}
+                }
+                k=bk;
+            }
+            if(k<f->nwidget) side=f->side[k];
+            else {
+                unsigned j;
+                for(j=0;j<f->nbox && !hud_joined(&f->box[j],&bx);j++);
+                side=j<f->nbox?f->box_side[j]:hud_side(w,cx*kx,cy*ky);
+            }
+            if(f->nbox<WIDE_HUD_BOXES) {f->box_side[f->nbox]=(signed char)side;f->box[f->nbox++]=bx;}
         }
     }
     /* CHIHIRO_VULKAN_WIDE_LOG=2: one frame's 2D, every 60; =3: 2D across

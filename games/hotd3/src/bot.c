@@ -25,6 +25,9 @@
  * one per hit) is kept at its highest so far -- a demo that never ends; the
  * aim is the bot's own either way.
  *
+ * HOTD3_BOT_STAGE=n: after the prologue, stage n instead of the game's
+ * choice (bot_stage_jump).
+ *
  * Probe (HOTD3_BOT_PROBE=1): the target list every 30th pass, to the log.
  */
 #include <math.h>
@@ -138,6 +141,30 @@ static int bot_pick(double *px, double *py)
     return 1;
 }
 
+/* HOTD3_BOT_STAGE=n: the stage after the prologue is stage n, for runs that
+ * test a later stage without playing through to it. The stage being played
+ * is the dword at 0x27A118 (0 the prologue, 1 the courtyard, 3 the offices,
+ * 4 the EFI with the Fool's cage, 5 the Genome Ward; found by scripted runs);
+ * as the prologue ends the game sets the next one there and loads it, so the
+ * jump replaces that value in the frame it changes. Every chapter card then
+ * reads "Chapter 1": the chapters count the stages played, not their ids. */
+#define STAGE 0x27A118u
+
+static void bot_stage_jump(void)
+{
+    static uint32_t last = 0xFFFFFFFFu;
+    const char *e = getenv("HOTD3_BOT_STAGE");
+    uint32_t cur = MEM32(STAGE);
+    if (e && last == 0 && cur != 0 && cur != (uint32_t)atoi(e)) {
+        fprintf(stderr, "[hotd3 bot] stage %u -> %d\n", cur, atoi(e));
+        cur = (uint32_t)atoi(e);
+        ST32(STAGE, cur);
+    }
+    if (cur != last)
+        fprintf(stderr, "[hotd3 bot] frame %u: stage %u\n", s_bot.frames, cur);
+    last = cur;
+}
+
 static void bot_play(void)
 {
     const uint32_t mode = MEM32(MODE), state = MEM32(STATE1);
@@ -200,6 +227,7 @@ static void bot_play(void)
             s_bot.coins++;
     }
     vc3_input_vr(ux, uy, buttons);
+    bot_stage_jump();
     if (s_bot.frames % 300 == 0)
         fprintf(stderr, "[hotd3 bot] frame %u: mode %X state %X life %u shells %u; %u targets, %u picked,"
                 " %u pulls, %u reloads, %u coins; game: %u shots, %u hits\n", s_bot.frames, mode, state,

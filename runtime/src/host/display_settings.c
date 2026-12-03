@@ -224,6 +224,7 @@ static const struct {
     [VC3_SW_LIGHTGUNS]   = { "LIGHTGUNS", "lightguns=", "Light Guns (two guns, two players)", 1 },
     [VC3_SW_RECOIL]      = { "RECOIL", "recoil=", "Recoil and Rumble (GUN4IR, OpenFIRE, RS3, Blamcon)", 1 },
     [VC3_SW_GUN_NETOUT]  = { "GUN_NETOUT", "gun_netout=", "MAME Outputs (Sinden, MAMEHooker, QMamehook)", 1 },
+    [VC3_SW_HIDE_CURSOR] = { "HIDE_CURSOR", "hide_cursor=", "Hide Mouse Cursor", 0 },
     /* no env: the launchers' <prefix>_SOUND=1 is main.c's own gate */
     [VC3_SW_SOUND]       = { NULL, "sound=", "Sound (from the next start)", 1 },
 };
