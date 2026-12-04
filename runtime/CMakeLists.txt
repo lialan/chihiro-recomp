@@ -22,6 +22,7 @@ set(rt_sources
     src/chihiro/cri_lock.c
     src/host/host_input.c
     src/host/display_settings.c
+    src/host/crosshair.c
     src/host/recomp_diag.c
     src/host/vr_rifle.c
     src/host/vr_lens.c

@@ -66,6 +66,13 @@ static void settings_path(char *buf, size_t n, int dir_only)
                  dir_only ? "" : "/settings");
 }
 
+void vc3_settings_file(const char *name, char *buf, size_t n)
+{
+    char dir[1024];
+    settings_path(dir, sizeof dir, 1);
+    snprintf(buf, n, "%s/%s", dir, name);
+}
+
 /* The saved value of "<key>=" (key includes the '='), or NULL. */
 const char *vc3_setting_get(const char *key)
 {
@@ -216,6 +223,19 @@ void vc3_gun_border_set(int percent)
     fprintf(stderr, "[VC3] light gun border %s\n", percent ? buf : "off");
 }
 
+int vc3_fullscreen_start(void)
+{
+    const char *v = ch_env("FULLSCREEN");
+    if (!v || !*v)
+        v = vc3_setting_get("fullscreen=");
+    return !v || !*v || !(v[0] == '0' || !strcmp(v, "off"));
+}
+
+void vc3_fullscreen_save(int on)
+{
+    vc3_setting_put("fullscreen=", on ? "1" : "0");
+}
+
 static const struct {
     const char *env, *key, *title;
     int dflt;
@@ -225,6 +245,7 @@ static const struct {
     [VC3_SW_RECOIL]      = { "RECOIL", "recoil=", "Recoil and Rumble (GUN4IR, OpenFIRE, RS3, Blamcon)", 1 },
     [VC3_SW_GUN_NETOUT]  = { "GUN_NETOUT", "gun_netout=", "MAME Outputs (Sinden, MAMEHooker, QMamehook)", 1 },
     [VC3_SW_HIDE_CURSOR] = { "HIDE_CURSOR", "hide_cursor=", "Hide Mouse Cursor", 0 },
+    [VC3_SW_CROSSHAIR]   = { "CROSSHAIR", "crosshair=", "Crosshair", 1 },
     /* no env: the launchers' <prefix>_SOUND=1 is main.c's own gate */
     [VC3_SW_SOUND]       = { NULL, "sound=", "Sound (from the next start)", 1 },
 };

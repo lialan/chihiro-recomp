@@ -11,6 +11,9 @@
 
 #include "lightgun_input.h"
 
+/* display_settings.c stand-in: every switch on (Controls > Light Guns) */
+int vc3_switch_get(int sw) { (void)sw; return 1; }
+
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 

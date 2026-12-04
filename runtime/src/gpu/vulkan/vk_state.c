@@ -126,9 +126,9 @@ static int address_mode(uint32_t guest,VkSamplerAddressMode *out) {
     switch(guest) {
     case 1: *out=VK_SAMPLER_ADDRESS_MODE_REPEAT; return 1;
     case 2: *out=VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT; return 1;
-    /* 4 is BORDER and 5 OpenGL's clamp. The border colour applies only when
-     * the format word asks for it, and back ends are not given it, so the
-     * edge is used, as the GL back end and the software sampler do. Refused,
+    /* 4 is BORDER and 5 OpenGL's clamp. BORDER reads the border colour only
+     * when the format word asks for it (ch_vk_sampler_state handles that);
+     * otherwise the edge is used, as the software sampler does. Refused,
      * every draw sampling such a texture was dropped: HOTD3 lights the dark
      * rooms of its Fool and Death stages with projected textures clamped
      * this way, and their walls never drew (issue #4). */
@@ -184,6 +184,18 @@ VkResult ch_vk_sampler_state(const Nv2aTexture *s,VkSamplerCreateInfo *out) {
     }
     if(!address_mode(s->addr_u,&sampler.addressModeU) || !address_mode(s->addr_v,&sampler.addressModeV))
         return VK_ERROR_FEATURE_NOT_PRESENT;
+    /* BORDER with FORMAT's border source set to "colour": outside the image
+     * reads SET_TEXTURE_BORDER_COLOR. HOTD3's projected room lights are
+     * 16x16 spots clamped this way; clamped to the edge instead, the spot's
+     * rim covered every wall and enemy in flat white (issue #4). Core Vulkan
+     * has three border colours; the nearest one stands in for the rest. */
+    if(s->border_color && (s->addr_u==4 || s->addr_v==4)) {
+        if(s->addr_u==4) sampler.addressModeU=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+        if(s->addr_v==4) sampler.addressModeV=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+        uint32_t a=s->border>>24,r=(s->border>>16)&255,g=(s->border>>8)&255,b=s->border&255;
+        sampler.borderColor=a<128?VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK
+            :r+g+b>=3*128?VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE:VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
+    }
     *out=sampler; return VK_SUCCESS;
 }
 

@@ -2648,7 +2648,10 @@ static int merging_on(void) {
  * color, and which stages have an image (1; 3 a cube). */
 static void rc_block(unsigned char out[256],const Nv2aCombiner *rc,uint32_t fog_color,const ChVkTexture *const stage_images[4]) {
     memset(out,0,256);memcpy(out,rc,sizeof(*rc));
-    const float fog[4]={((fog_color>>16)&255)/255.f,((fog_color>>8)&255)/255.f,(fog_color&255)/255.f,(fog_color>>24)/255.f};
+    /* SET_FOG_COLOR's own order, R in bits 0-7 (the reverse of a D3DCOLOR),
+     * as the GL back end and the software rasteriser read it. Read as ARGB,
+     * the orange fog HOTD3 tints its flashbacks with came out blue (#6). */
+    const float fog[4]={(fog_color&255)/255.f,((fog_color>>8)&255)/255.f,((fog_color>>16)&255)/255.f,(fog_color>>24)/255.f};
     memcpy(out+224,fog,sizeof fog);
     uint32_t on[4];
     for(unsigned i=0;i<4;i++) on[i]=stage_images && stage_images[i]?(ch_vk_texture_is_cube(stage_images[i])?3:1):0;

@@ -9,8 +9,11 @@
  * background, a movie); narrower, a small texture spread over the screen. */
 #define WIDE_PICTURE_MIN_W 320u
 /* A surface with 3D in the last few frames is in play: its full-screen
- * pictures (a sky drawn before the world) span the whole width. */
-#define WIDE_PLAY_FRAMES 3u
+ * pictures (a sky drawn before the world) span the whole width. Six, as
+ * a title alternating two front buffers draws into each every other frame,
+ * and one late frame made three: the HUD left the screen's edge for a
+ * frame (HOTD3's "Skip with the Start button", issue #4). */
+#define WIDE_PLAY_FRAMES 6u
 /* The HUD in play (ChVkWideConfig.hud): each frame's 2D boxes, joined into
  * widgets (overlapping boxes, glyphs of one text row) that the next frame
  * places whole, as the OpenGL renderer does (gl_backend.c, surf_xform). */
@@ -19,6 +22,9 @@
  * frame and still be placed with the widget it was part of. */
 #define WIDE_HUD_DRIFT 12.f
 #define WIDE_HUD_WIDGETS 128
+/* Frames a HUD widget is remembered after it was last drawn: captions come
+ * back at the same spot from one cutscene to the next. */
+#define WIDE_HUD_MEMORY 36000u
 typedef struct { float x0,x1,y0,y1; } WideBox;
 struct WideSurface {
     uint32_t va,width,height;     /* the guest surface */
@@ -33,6 +39,7 @@ struct WideSurface {
     unsigned nbox,nwidget;
     WideBox box[WIDE_HUD_BOXES],widget[WIDE_HUD_WIDGETS];
     signed char side[WIDE_HUD_WIDGETS],box_side[WIDE_HUD_BOXES];
+    uint64_t widget_seen[WIDE_HUD_WIDGETS];   /* box_frame a widget was last drawn in */
 };
 struct ChVkWide {
     ChVkWideConfig config;
@@ -161,7 +168,11 @@ static int hud_side(const ChVkWide *w,float cx,float cy) {
 /* The last frame's boxes into widgets, each placed by its middle. */
 static void hud_close(const ChVkWide *w,struct WideSurface *f,float kx,float ky) {
     static unsigned parent[WIDE_HUD_BOXES],root[WIDE_HUD_WIDGETS];
-    unsigned n=f->nbox;
+    static WideBox old[WIDE_HUD_WIDGETS];static signed char old_side[WIDE_HUD_WIDGETS];
+    static uint64_t old_seen[WIDE_HUD_WIDGETS];
+    unsigned n=f->nbox,nold=f->nwidget;
+    memcpy(old,f->widget,nold*sizeof old[0]);memcpy(old_side,f->side,nold);
+    memcpy(old_seen,f->widget_seen,nold*sizeof old_seen[0]);
     for(unsigned i=0;i<n;i++) parent[i]=i;
     for(unsigned i=0;i<n;i++) for(unsigned j=i+1;j<n;j++) if(hud_joined(&f->box[i],&f->box[j])) {
         unsigned a=i,b=j; while(parent[a]!=a) a=parent[a]; while(parent[b]!=b) b=parent[b];
@@ -179,8 +190,23 @@ static void hud_close(const ChVkWide *w,struct WideSurface *f,float kx,float ky)
             u->x0=fminf(u->x0,b->x0);u->x1=fmaxf(u->x1,b->x1);u->y0=fminf(u->y0,b->y0);u->y1=fmaxf(u->y1,b->y1);
         }
     }
-    for(unsigned k=0;k<f->nwidget;k++)
+    for(unsigned k=0;k<f->nwidget;k++) {
         f->side[k]=(signed char)hud_side(w,(f->widget[k].x0+f->widget[k].x1)*.5f*kx,(f->widget[k].y0+f->widget[k].y1)*.5f*ky);
+        f->widget_seen[k]=f->box_frame;
+    }
+    /* The widgets not drawn this time are kept a while where nothing drawn
+     * now covers them: text that blinks ("Skip with the Start button") comes
+     * back where it was while the rest of the HUD goes on. Forgotten, its
+     * first frame back was placed piece by piece -- its left word in the
+     * middle, the rest at the edge -- and the line jumped between the two
+     * at every blink (issue #4). */
+    for(unsigned i=0;i<nold && f->nwidget<WIDE_HUD_WIDGETS;i++) {
+        if(f->box_frame-old_seen[i]>WIDE_HUD_MEMORY) continue;
+        unsigned k;
+        for(k=0;k<f->nwidget && !hud_joined(&f->widget[k],&old[i]);k++);
+        if(k<f->nwidget) continue;
+        f->widget[f->nwidget]=old[i];f->side[f->nwidget]=old_side[i];f->widget_seen[f->nwidget++]=old_seen[i];
+    }
     f->nbox=0;
 }
 /* A perspective draw: fixed-function with a projection that divides by
@@ -265,7 +291,11 @@ VkResult ch_vk_wide_draw(ChVkWide *w,const Nv2aSurface *s,const Nv2aBatch *b,con
              * apart still counts), an older one is forgotten */
             if(f->box_frame!=w->frames+1) {
                 if(f->box_frame && w->frames+1-f->box_frame<=4) hud_close(w,f,kx,ky);
-                else f->nbox=f->nwidget=0;
+                else {
+                    /* after a pause too, the widgets are kept a while (hud_close) */
+                    f->nbox=0;
+                    if(!f->box_frame || w->frames+1-f->box_frame>WIDE_HUD_MEMORY) f->nwidget=0;
+                }
                 f->box_frame=w->frames+1;
             }
             const WideBox bx={h.x0,h.x1,h.y0,h.y1};

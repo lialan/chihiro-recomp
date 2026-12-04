@@ -37,7 +37,8 @@
  * keeps its arrow. On the main thread, as menu actions and the install are. */
 static void apply_cursor(void)
 {
-    SDL_ShowCursor(vc3_switch_get(VC3_SW_HIDE_CURSOR) ? SDL_DISABLE : SDL_ENABLE);
+    SDL_ShowCursor(vc3_switch_get(VC3_SW_HIDE_CURSOR) || vc3_switch_get(VC3_SW_CROSSHAIR)
+                   ? SDL_DISABLE : SDL_ENABLE);
 }
 
 @implementation VC3MenuTarget
@@ -196,7 +197,7 @@ void vc3_menu_install(void)
         [controls addItem:[NSMenuItem separatorItem]];
         /* Light Guns: two guns read apart is Windows' and Linux's; here a
          * gun is the mouse. */
-        for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_HIDE_CURSOR; i++)
+        for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_CROSSHAIR; i++)
             if (i != VC3_SW_LIGHTGUNS)
                 [controls addItem:choice([NSString stringWithUTF8String:vc3_switch_title(i)],
                                          @selector(toggleSwitch:), i)];
@@ -238,6 +239,6 @@ void vc3_menu_install(void)
         apply_cursor();
         fprintf(stderr, "[VC3] Display menu: Internal Resolution, Aspect Ratio,"
                 " Frame Rate, Light Gun Border; Controls menu: Auto Reload, Recoil,"
-                " MAME Outputs, Hide Mouse Cursor, key bindings; Arcade menu: coins, Test, Service, Sound\n");
+                " MAME Outputs, Hide Mouse Cursor, Crosshair, key bindings; Arcade menu: coins, Test, Service, Sound\n");
     }
 }

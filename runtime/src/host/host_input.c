@@ -57,6 +57,42 @@
 #include "chihiro/chihiro_profile.h"
 #include "nv2a_backend.h"
 
+/* The presenter's aim markers (fb_present_sdl.c: the desktop window); weak,
+ * absent where another presenter is linked (the Quest's). The Controls
+ * menu's Crosshair marks each player's aim with one, from wherever that
+ * aim comes: the mouse, a light gun, a gamepad, a script. */
+extern void fb_present_set_player_aim(int player, float ux, float uy) __attribute__((weak));
+extern void fb_present_set_aim_image(const unsigned char *rgba, int w, int h) __attribute__((weak));
+
+/* A picture of the player's own for the crosshair: <prefix>_CROSSHAIR_IMAGE
+ * (a PNG's path), else crosshair.png in the settings folder; drawn at its
+ * own size on a 480-line picture, centred on the aim, player 2's tinted
+ * blue. Read once, the first time a crosshair shows. */
+static int s_crosshair_image_tried;
+static void crosshair_image_load(void)
+{
+    char path[1024];
+    const char *e = ch_env("CROSSHAIR_IMAGE");
+    unsigned char *rgba;
+    int w, h;
+
+    if (!fb_present_set_aim_image)
+        return;
+    if (e && *e)
+        snprintf(path, sizeof path, "%s", e);
+    else
+        vc3_settings_file("crosshair.png", path, sizeof path);
+    rgba = vc3_png_rgba(path, &w, &h);
+    if (!rgba) {
+        if (e && *e)
+            fprintf(stderr, "[VC3] crosshair image %s: not a PNG of at most 512x512\n", path);
+        return;
+    }
+    fb_present_set_aim_image(rgba, w, h);
+    fprintf(stderr, "[VC3] crosshair image %s (%dx%d)\n", path, w, h);
+    free(rgba);
+}
+
 #define AUTO_MAX     512   /* at 32 the E.S. scenarios' later pedal presses were dropped */
 #define AUTO_HOLD_MS 500   /* > one poll at the current frame rate */
 
@@ -311,8 +347,6 @@ static SDL_GameController *volatile s_pad;
 static volatile SDL_JoystickID s_pad_id = -1;
 static volatile int s_pad_mouse;
 static int s_pad_on;
-
-extern void fb_present_set_aim(float ux, float uy) __attribute__((weak));
 
 static void pad_added(int index)
 {
@@ -900,8 +934,6 @@ void host_input_poll(chihiro_input_t *in)
             s_vr_on = 0;                /* only what the pad itself set */
             drove = 0;
         }
-        if (fb_present_set_aim)
-            fb_present_set_aim(on ? (float)px : -1.0f, on ? (float)py : -1.0f);
     }
 #endif
     if (s_vr_on) {                      /* a headset's gun replaces the mouse */
@@ -968,6 +1000,15 @@ void host_input_poll(chihiro_input_t *in)
         }
         chihiro_profile()->vr.aim_screen(aimed, aimed ? (int)lround((wx - 0.5) * 640.0) : 0,
                                          aimed ? (int)lround((0.5 - uy) * 480.0) : 0);
+    }
+    if (fb_present_set_player_aim) {    /* the crosshair: the 16:9 sides too */
+        int show = vc3_switch_get(VC3_SW_CROSSHAIR) && (ux >= 0.0 || wx != WX_NONE) && uy >= 0.0;
+        if (show && !s_crosshair_image_tried) {
+            s_crosshair_image_tried = 1;
+            crosshair_image_load();
+        }
+        fb_present_set_player_aim(0, show ? (float)(wx != WX_NONE ? wx : ux) : -1.0f,
+                                  show ? (float)uy : -1.0f);
     }
 
     in->test = bound(k, VC3_KEY_TEST) || auto_held("test", t) || press[VC3_PRESS_TEST]
@@ -1109,6 +1150,10 @@ void host_input_poll(chihiro_input_t *in)
         gun_reading(1, u2 < 0.0 ? 0.5 : u2, v2 < 0.0 ? 0.5 : v2, &in->analog[2], &in->analog[3]);
         if (reload2 || u2 < 0.0 || u2 > 1.0)
             in->analog[2] = in->analog[3] = 0xFFFF;
+        if (fb_present_set_player_aim) {
+            int show = vc3_switch_get(VC3_SW_CROSSHAIR) && u2 >= 0.0 && v2 >= 0.0;
+            fb_present_set_player_aim(1, show ? (float)u2 : -1.0f, show ? (float)v2 : -1.0f);
+        }
     }
 
     coin[0] = bound(k, VC3_KEY_COIN1) || auto_held("coin", t) || press[VC3_PRESS_COIN1]

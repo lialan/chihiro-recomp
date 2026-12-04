@@ -56,8 +56,10 @@ Flat controls (Steam's default gamepad layout)
   Start              coin + start;  Back: coin
 Mouse and keyboard also work: mouse aims, left fires, right reloads, middle
 is CHANGE, Space the pedal, 5 coin, 1 start, F2 test, F10 60 / 120 fps,
-F11 fullscreen. The flat game is 16:9 by default with the HUD at the
-screen's edges; options go in env.txt (below).
+F11 fullscreen. The flat game starts in fullscreen (VC3_FULLSCREEN=0: a
+window), is 16:9 by default with the HUD at the screen's edges, and marks
+each player's aim with a crosshair (VC3_CROSSHAIR=0: none); options go in
+env.txt (below).
 
 Light guns (flat game)
 ----------------------

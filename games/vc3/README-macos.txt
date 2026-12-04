@@ -53,6 +53,11 @@ The menus set:
             button, and Sound (from the next start)
 Choices are saved in
 ~/Library/Application Support/VC3/settings.
+The game starts in fullscreen; fullscreen=0 in that file starts it in a
+window. crosshair=0 turns the crosshair off.
+The crosshair can be a picture of your own: put a PNG (up to 512x512,
+drawn at its own size on a 480-line picture) at
+~/Library/Application Support/VC3/crosshair.png.
 
 Light guns
 ----------

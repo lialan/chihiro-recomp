@@ -98,7 +98,7 @@ static void refresh(void)
         check(s_display, ID_RATE + k_rates[i], vc3_fps_get() == k_rates[i]);
     check(s_display, ID_FULLSCREEN, fullscreen());
     check(s_display, ID_GUN_BORDER, vc3_gun_border_get() > 0);
-    for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_HIDE_CURSOR; i++)
+    for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_CROSSHAIR; i++)
         check(s_controls, ID_SWITCH + i, vc3_switch_get(i));
     check(s_arcade, ID_SWITCH + VC3_SW_SOUND, vc3_switch_get(VC3_SW_SOUND));
     {
@@ -130,7 +130,8 @@ static void sync_bar(void)
  * keeps its arrow. On this thread, the window's. */
 static void apply_cursor(void)
 {
-    SDL_ShowCursor(vc3_switch_get(VC3_SW_HIDE_CURSOR) ? SDL_DISABLE : SDL_ENABLE);
+    SDL_ShowCursor(vc3_switch_get(VC3_SW_HIDE_CURSOR) || vc3_switch_get(VC3_SW_CROSSHAIR)
+                   ? SDL_DISABLE : SDL_ENABLE);
 }
 
 static void command(UINT id)
@@ -153,8 +154,11 @@ static void command(UINT id)
         vc3_input_press((int)(id - ID_PRESS));
     else if (id == ID_FULLSCREEN) {
         SDL_Window *w = sdl_window();
-        if (w)
-            SDL_SetWindowFullscreen(w, fullscreen() ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+        if (w) {
+            int on = !fullscreen();
+            SDL_SetWindowFullscreen(w, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+            vc3_fullscreen_save(on);    /* the next start opens the same way */
+        }
     } else if (id >= ID_KEY && id < ID_KEY + VC3_KEY_COUNT)
         vc3_key_learn((int)(id - ID_KEY));
     else if (id == ID_KEY_DEFAULTS)
@@ -230,7 +234,7 @@ void vc3_menu_install(void)
     AppendMenuW(s_controls, MF_STRING | MF_GRAYED, 0,
                 L"Mouse: aim; left button fires, right reloads");
     AppendMenuW(s_controls, MF_SEPARATOR, 0, NULL);
-    for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_HIDE_CURSOR; i++)
+    for (i = VC3_SW_AUTO_RELOAD; i <= VC3_SW_CROSSHAIR; i++)
         wide_item(s_controls, ID_SWITCH + i, vc3_switch_title(i));
     AppendMenuW(s_controls, MF_SEPARATOR, 0, NULL);
     for (i = 0; i < VC3_KEY_COUNT; i++)
@@ -258,7 +262,7 @@ void vc3_menu_install(void)
     apply_cursor();
     fprintf(stderr, "[VC3] Display menu: Internal Resolution, Aspect Ratio,"
             " Frame Rate, Fullscreen, Light Gun Border; Controls menu: Auto Reload,"
-            " Light Guns, Recoil, MAME Outputs, Hide Mouse Cursor, key bindings; Arcade menu: coins,"
+            " Light Guns, Recoil, MAME Outputs, Hide Mouse Cursor, Crosshair, key bindings; Arcade menu: coins,"
             " Test, Service, Sound\n");
 }
 #endif /* _WIN32 */

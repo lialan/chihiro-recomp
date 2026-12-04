@@ -19,7 +19,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # the game's folder, imported from "Virtua Cop 3.squashfs" (or gdx-0003a.chd) the first time
 . "$HERE/game.sh" 2>>"$HERE/import.log"
 
-export VC3_SOUND=1 RECOMP_FULLSCREEN=1
+# fullscreen: the game's own default (VC3_FULLSCREEN=0 in env.txt: a window)
+export VC3_SOUND=1
 # SteamOS: SDL's PulseAudio backend never finishes opening (the game sat on
 # a black screen); its native PipeWire backend works.
 export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-pipewire}"

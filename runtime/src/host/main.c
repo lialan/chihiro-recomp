@@ -676,6 +676,12 @@ int main(int argc, char **argv)
     if (!ch_env("SOUND") || strcmp(ch_env("SOUND"), "1") != 0
         || !vc3_switch_get(VC3_SW_SOUND))
         setenv("SDL_AUDIODRIVER", "dummy", 1);
+    /* Fullscreen from the start (borderless, the desktop's size) unless the
+     * player chose a window: VC3_FULLSCREEN=0 or "fullscreen=0", which the
+     * Fullscreen menu item saves (display_settings.h). A set
+     * RECOMP_FULLSCREEN, the presenter's own switch, wins. */
+    if (vc3_fullscreen_start())
+        setenv("RECOMP_FULLSCREEN", "1", 0);
     /* The emulated MCPX APU: without it the game has no sound at all. With
      * it, VC3 starts the APU itself and mixes music and effects (measured:
      * RMS 1-3.4k from the attract onwards, RECOMP_AUDIO_WAV capture). */

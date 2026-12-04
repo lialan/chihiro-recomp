@@ -4,6 +4,8 @@
 #ifndef VC3_DISPLAY_SETTINGS_H
 #define VC3_DISPLAY_SETTINGS_H
 
+#include <stddef.h>
+
 #define VC3_FPS_MAX   240
 #define VC3_SCALE_MAX 4
 
@@ -40,6 +42,12 @@ void vc3_stereo_set(int on);
 int  vc3_gun_border_get(void);
 void vc3_gun_border_set(int percent);
 
+/* Start in fullscreen (borderless, the desktop's size): <prefix>_FULLSCREEN,
+ * else "fullscreen=" in the settings file, else on. vc3_fullscreen_save
+ * records the choice the Fullscreen menu item makes, for the next start. */
+int  vc3_fullscreen_start(void);
+void vc3_fullscreen_save(int on);
+
 /* On/off switches: each <prefix>_<ENV> (those that have one), else "<key>"
  * in the settings file, else its default. The menus set and save them and
  * their readers look each time, so a change takes effect at once (Sound:
@@ -50,6 +58,8 @@ enum {
     VC3_SW_RECOIL,          /* recoil and rumble to serial guns (gun_feedback.c); on */
     VC3_SW_GUN_NETOUT,      /* MAME network outputs (gun_feedback.c); on */
     VC3_SW_HIDE_CURSOR,     /* no mouse cursor over the game (the menus apply it); off */
+    VC3_SW_CROSSHAIR,       /* each player's aim marked on the picture (host_input.c),
+                             * the mouse cursor hidden over the game; on */
     VC3_SW_SOUND,           /* sound (main.c), from the next start; on */
     VC3_SW_COUNT
 };
@@ -57,6 +67,12 @@ void        vc3_switches_init(void);    /* read them (vc3_display_init does) */
 int         vc3_switch_get(int sw);
 void        vc3_switch_set(int sw, int on);   /* and save it */
 const char *vc3_switch_title(int sw);         /* the menu item's */
+
+/* A file in the settings folder (the one the settings file is in). */
+void vc3_settings_file(const char *name, char *buf, size_t n);
+
+/* A PNG as RGBA, at most 512x512 (crosshair.c); malloc'd, NULL if not. */
+unsigned char *vc3_png_rgba(const char *path, int *w, int *h);
 
 /* Any "<key>=" line of the settings file (key includes the '='). */
 const char *vc3_setting_get(const char *key);

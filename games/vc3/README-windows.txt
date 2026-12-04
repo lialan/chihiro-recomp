@@ -39,15 +39,16 @@ Controls
   5 / 6            insert coin (player 1 / 2)
   1 / 2            start (player 1 / 2)
   F2 / F1          test / service
-  F11 / Alt+Enter  fullscreen
+  F11 / Alt+Enter  fullscreen (the game starts in it)
   F10              60 / 120 fps
 The window's menus set:
   Display   the internal resolution (1x 640x480, 1.5x, 2x, 3x, 4x), the
             aspect ratio (16:9 by default, 4:3 available), the frame rate,
             fullscreen and the light gun border
   Controls  Auto Reload (an empty gun reloads itself; off by default),
-            Light Guns, Recoil and Rumble, MAME Outputs, Hide Mouse Cursor, and key
-            bindings
+            Light Guns, Recoil and Rumble, MAME Outputs, Hide Mouse
+            Cursor, Crosshair (each player's aim marked: red player 1,
+            blue player 2; on by default), and key bindings
   Arcade    Insert Coin (player 1 / 2), the Test button (the game's
             operator menu: difficulty, lives, free play), the Service
             button, and Sound (from the next start)
@@ -88,8 +89,14 @@ Settings (one name=value a line in %LOCALAPPDATA%\VC3\settings):
   gun_border=2      the Sinden border, 2% of the height (0: none)
   auto_reload=1     an empty gun reloads itself (Controls > Auto Reload)
   hide_cursor=1     no mouse cursor over the game (Controls > Hide Mouse
-                    Cursor; off by default, as the mouse aims by it)
+                    Cursor); the Crosshair hides it too
+  crosshair=0       no crosshair (Controls > Crosshair)
+  fullscreen=0      start in a window (Display > Fullscreen saves the
+                    choice)
   sound=0           no sound, from the next start (Arcade > Sound)
+The crosshair can be a picture of your own: put a PNG (up to 512x512,
+drawn at its own size on a 480-line picture) at
+%LOCALAPPDATA%\VC3\crosshair.png.
 
 Files
 -----
